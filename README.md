@@ -5,6 +5,7 @@ Small Redmine plugins from Expericia, released one at a time.
 | Plugin | Version | What it does |
 |---|---|---|
 | [quiet_ticket_mail](quiet_ticket_mail/) | 0.1.0 | Ticket mail only to the assignee, when a ticket is created or assigned, and to people @mentioned |
+| [team_digest](team_digest/) | 0.1.0 (unreleased) | One mail a day: tickets completed today, and open tickets per person |
 
 Each folder is one plugin: copy it into Redmine's `plugins/` directory. Its README says how.
 

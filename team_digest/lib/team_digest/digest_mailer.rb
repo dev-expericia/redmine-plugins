@@ -1,0 +1,15 @@
+# frozen_string_literal: true
+
+module TeamDigest
+  # The digest in Redmine's mailer layout, through Redmine's own mail settings and in the recipient's language.
+  class DigestMailer < ::Mailer
+    # Redmine's mailer takes the recipient user first. options[:test] marks a TEST_TO run.
+    def digest(user, report, options = {})
+      @report = report
+      subject = l(:mail_subject_team_digest, date: format_date(report.window.date),
+                                             completed: report.completed_count, open: report.open_count)
+      subject = "#{l(:mail_subject_team_digest_test)} #{subject}" if options[:test]
+      mail(to: user.mail, subject: subject)
+    end
+  end
+end

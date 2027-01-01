@@ -1,0 +1,10 @@
+# frozen_string_literal: true
+
+Redmine::Plugin.register :team_digest do
+  name 'Team digest'
+  author 'Expericia'
+  description 'One mail a day: tickets completed today and open tickets per person.'
+  version '0.1.0'
+  requires_redmine version_or_higher: '6.1.0'
+  settings default: {}, partial: 'settings/team_digest'
+end

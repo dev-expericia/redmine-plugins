@@ -1,0 +1,32 @@
+<%= l(:text_team_digest_period, since: "#{format_date(@report.window.since.to_date)} #{@report.window.since.strftime('%H:%M')}",
+                                until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
+                                zone: @report.window.zone.name) %>
+
+== <%= l(:label_team_digest_completed) %> (<%= @report.completed_count %>) ==
+<% if @report.completed.empty? -%>
+<%= l(:text_team_digest_no_completed) %>
+<% end -%>
+<% @report.completed.each do |group| -%>
+
+<%= group.name || l(:label_team_digest_unknown_user) %> (<%= group.total %>)
+<% group.items.each do |item| -%>
+  #<%= item.id %> <%= item.subject %> | <%= item.project %>
+  <%= issue_url(item.id) %>
+<% end -%>
+<% end -%>
+
+== <%= l(:label_team_digest_open) %> (<%= @report.open_count %>) ==
+<% if @report.open_groups.empty? -%>
+<%= l(:text_team_digest_no_open) %>
+<% end -%>
+<% @report.open_groups.each do |group| -%>
+
+<%= group.name || l(:label_team_digest_unassigned) %> (<%= group.total %>)
+<% group.items.each do |item| -%>
+  #<%= item.id %> <%= item.subject %> | <%= item.project %> | <%= l(:text_team_digest_age, count: item.age_days) %>
+  <%= issue_url(item.id) %>
+<% end -%>
+<% if group.more.positive? -%>
+  <%= l(:text_team_digest_more, count: group.more) %>
+<% end -%>
+<% end -%>

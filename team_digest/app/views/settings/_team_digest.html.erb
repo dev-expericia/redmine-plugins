@@ -1,0 +1,47 @@
+<% selected = ->(key) { Array(@settings.to_h.stringify_keys[key]).compact_blank.map(&:to_i) } %>
+<% config = TeamDigest::Settings.new %>
+
+<p>
+  <label for="settings_project_ids"><%= l(:label_team_digest_projects) %></label>
+  <%# The empty value lets the last entry be unticked. %>
+  <%= hidden_field_tag 'settings[project_ids][]', '', id: nil %>
+  <%= select_tag 'settings[project_ids][]',
+                 project_tree_options_for_select(Project.where.not(status: Project::STATUS_ARCHIVED).to_a) { |project|
+                   { selected: ('selected' if selected.call('project_ids').include?(project.id)) }
+                 },
+                 multiple: true, size: 10, id: 'settings_project_ids' %>
+  <em class="info"><%= l(:text_team_digest_projects_info) %></em>
+</p>
+
+<p>
+  <label for="settings_user_ids"><%= l(:label_team_digest_recipients) %></label>
+  <%= hidden_field_tag 'settings[user_ids][]', '', id: nil %>
+  <%= select_tag 'settings[user_ids][]',
+                 options_from_collection_for_select(User.active.where(type: 'User').sorted, :id, :name, selected.call('user_ids')),
+                 multiple: true, size: 10, id: 'settings_user_ids' %>
+  <em class="info"><%= l(:text_team_digest_recipients_info) %></em>
+</p>
+
+<p>
+  <label for="settings_status_ids"><%= l(:label_team_digest_statuses) %></label>
+  <%= hidden_field_tag 'settings[status_ids][]', '', id: nil %>
+  <%= select_tag 'settings[status_ids][]',
+                 options_from_collection_for_select(IssueStatus.sorted, :id, :name, selected.call('status_ids')),
+                 multiple: true, size: 8, id: 'settings_status_ids' %>
+  <em class="info"><%= l(:text_team_digest_statuses_info) %></em>
+</p>
+
+<p>
+  <label for="settings_time_zone"><%= l(:label_team_digest_time_zone) %></label>
+  <%= select_tag 'settings[time_zone]',
+                 options_for_select(ActiveSupport::TimeZone.all.map { |zone| [zone.to_s, zone.name] },
+                                    config.time_zone&.name),
+                 id: 'settings_time_zone' %>
+  <em class="info"><%= l(:text_team_digest_time_zone_info) %></em>
+</p>
+
+<p>
+  <label for="settings_per_person_cap"><%= l(:label_team_digest_cap) %></label>
+  <%= number_field_tag 'settings[per_person_cap]', config.cap, min: 1, id: 'settings_per_person_cap' %>
+  <em class="info"><%= l(:text_team_digest_cap_info) %></em>
+</p>

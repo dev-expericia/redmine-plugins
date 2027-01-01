@@ -2,7 +2,7 @@
 
 Each plugin is versioned on its own. Release tags are `<plugin>-v<version>`.
 
-## project_overview 0.1.0 - unreleased
+## project_overview 0.1.0 - 2027-01-01
 
 - First release: a column per status in the issue tracking box, team tables on the project overview (this month, last month, overall), an Age (days) column on
   ticket lists, and a hook for other plugins to add boxes to the overview. Overrides `projects/show`.

@@ -1,0 +1,7 @@
+<p>
+  <label for="settings_enabled"><%= l(:label_quiet_ticket_mail_enabled) %></label>
+  <%# Sent even when unticked, so that "off" is stored and the default does not come back. %>
+  <%= hidden_field_tag 'settings[enabled]', '0', id: nil %>
+  <%= check_box_tag 'settings[enabled]', '1', QuietTicketMail.enabled?, id: 'settings_enabled' %>
+  <em class="info"><%= l(:text_quiet_ticket_mail_enabled_info) %></em>
+</p>

@@ -1,2 +1,21 @@
 # redmine-plugins
-Small Redmine plugins from Expericia, released one at a time
+
+Small Redmine plugins from Expericia, released one at a time.
+
+| Plugin | Version | What it does |
+|---|---|---|
+| [quiet_ticket_mail](quiet_ticket_mail/) | 0.1.0 | Ticket mail only to the assignee, when a ticket is created or assigned, and to people @mentioned |
+
+Each folder is one plugin: copy it into Redmine's `plugins/` directory. Its README says how.
+
+## Tests
+
+    ./test.sh
+
+Needs only Docker (and network access the first time). It runs every plugin's tests on the official
+`redmine:6.1.7` image with PostgreSQL 16, in containers that are removed afterwards. Plugins are tested
+there and nowhere else.
+
+## License
+
+GPL v2 or later, see [LICENSE](LICENSE). Copyright (C) Expericia.

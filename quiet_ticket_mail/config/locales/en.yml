@@ -1,0 +1,3 @@
+en:
+  label_quiet_ticket_mail_enabled: "Quiet ticket mail"
+  text_quiet_ticket_mail_enabled_info: "Ticket mail only to the assignee, when a ticket is created or assigned, and to people @mentioned. Unticked, Redmine decides: also the author, watchers, the previous assignee and \"all events\" users."

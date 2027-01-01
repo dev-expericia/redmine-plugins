@@ -2,7 +2,8 @@
 
 Redmine::Plugin.register :quiet_ticket_mail do
   name 'Quiet ticket mail'
-  author 'Expericia'
+  author 'Expericia Technologies'
+  author_url 'https://expericia.com'
   description 'Ticket mail only to the assignee, when a ticket is created or assigned, and to the people @mentioned.'
   version '0.1.0'
   requires_redmine version_or_higher: '6.1.0'

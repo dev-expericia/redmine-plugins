@@ -1,6 +1,6 @@
 # redmine-plugins
 
-Small Redmine plugins from Expericia, released one at a time.
+Small Redmine plugins from [Expericia Technologies](https://expericia.com), released one at a time.
 
 | Plugin | Version | What it does |
 |---|---|---|
@@ -19,4 +19,4 @@ there and nowhere else.
 
 ## License
 
-GPL v2 or later, see [LICENSE](LICENSE). Copyright (C) Expericia.
+GPL v2 or later, see [LICENSE](LICENSE). Copyright (C) [Expericia Technologies](https://expericia.com).

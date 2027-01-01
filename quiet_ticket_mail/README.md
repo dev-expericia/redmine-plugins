@@ -69,4 +69,4 @@ From the root of the repository, `./test.sh`.
 
 ## License
 
-GPL v2 or later, see the `LICENSE` file at the root of the repository. Copyright (C) Expericia.
+GPL v2 or later, see the `LICENSE` file at the root of the repository. Copyright (C) [Expericia Technologies](https://expericia.com).

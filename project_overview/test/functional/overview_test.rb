@@ -188,19 +188,80 @@ class ProjectOverviewPageTest < Redmine::ControllerTest
                  'spent_time box', 'news box', 'members box', 'projects box'
   end
 
+  def test_issue_tracking_has_a_column_per_status_of_the_installation
+    status('Resolved').update!(name: 'Awaiting check')
+    move(ticket(author: @asha), 'Awaiting check', @asha)
+    2.times { ticket(author: @asha) }
+
+    show
+
+    statuses = IssueStatus.sorted.to_a
+    assert_select 'div.issues.box thead th' do |headers|
+      assert_equal ['', *statuses.map(&:name), 'Total'], headers.map { |th| th.text.strip }
+    end
+    assert_select 'div.issues.box tbody tr', text: /#{Tracker.find(1).name}/ do
+      assert_select 'td', statuses.size + 2
+      assert_select 'a[href=?]', tracker_path(status_id: status('Awaiting check').id), text: '1'
+      assert_select 'a[href=?]', tracker_path(status_id: status('New').id), text: '2'
+      assert_select 'a[href=?]', tracker_path(status_id: status('Closed').id), text: '0'
+      assert_select 'td.total a[href=?]', tracker_path(status_id: '*'), text: '3'
+    end
+    assert_select 'div.issues.box a[href=?]', project_issues_report_path(@project)
+  end
+
+  def test_status_counts_match_the_issue_list_for_what_the_viewer_may_see
+    sub = join(new_project(parent: @project, is_public: false), @asha)
+    ticket(author: @asha)
+    ticket(author: @asha, is_private: true)
+    ticket(author: @asha, project: sub)
+    Member.where(project_id: @project.id, user_id: @viewer.id).destroy_all
+    join(@project, @viewer, role: Role.find(2)) # does not see other people's private tickets
+
+    with_settings display_subprojects_issues: '1' do
+      show
+
+      link = css_select('div.issues.box tbody a').find { |a| a['href'] == tracker_path(status_id: status('New').id) }
+      assert_equal '1', link.text.strip
+      User.current = User.find(@viewer.id)
+      query = IssueQuery.new(name: '_', project: @project)
+      query.build_from_params(ActionController::Parameters.new(query_of(link['href'])))
+      assert_equal 1, query.issue_count
+    end
+  end
+
+  def test_query_count_does_not_grow_with_statuses_or_trackers
+    ticket
+    show
+    few = count_queries { show }
+    3.times do |n|
+      tracker = Tracker.generate!(default_status: status('New'))
+      @project.trackers << tracker
+      extra = IssueStatus.generate!(name: "Extra #{n}")
+      Issue.generate!(project: @project, tracker: tracker, author: @quinn, status: extra)
+    end
+
+    assert_equal few, count_queries { show }
+    assert_select 'div.issues.box thead th', IssueStatus.count + 2
+  end
+
   # Fails after a Redmine upgrade that changes the view: merge the change into the override.
-  def test_the_override_is_redmines_view_plus_the_added_lines
+  def test_the_override_is_redmines_view_with_only_the_known_changes
     added = [
       "<%# Override of Redmine 6.1.7 app/views/projects/show.html.erb, by the project_overview plugin. %>",
       "<%= call_hook(:view_project_overview_above_issue_tracking, :project => @project) %>",
+      "<%= render :partial => 'project_overview_status_counts' %>",
       "<%= render :partial => 'project_overview_teams' %>",
       "<%= stylesheet_link_tag 'project_overview', :plugin => 'project_overview' %>"
     ]
     lines = ->(path) { File.readlines(path).map(&:strip).reject(&:empty?) }
     ours = lines.call(File.expand_path('../../app/views/projects/show.html.erb', __dir__))
     added.each { |line| assert_equal 1, ours.count(line), line }
+    redmine = lines.call(Rails.root.join('app/views/projects/show.html.erb'))
+    # Redmine's open and closed table, replaced by the status columns.
+    first = redmine.index('<table class="list issue-report">')
+    redmine.slice!(first..redmine.index('</table>'))
 
-    assert_equal lines.call(Rails.root.join('app/views/projects/show.html.erb')).tally, (ours - added).tally
+    assert_equal redmine.tally, (ours - added).tally
   end
 
   def test_query_count_does_not_grow_with_members_or_tickets
@@ -221,6 +282,8 @@ class ProjectOverviewPageTest < Redmine::ControllerTest
     get :show, params: { id: @project.id }.merge(params)
     assert_response :success
   end
+
+  def tracker_path(filters) = project_issues_path(@project, { set_filter: 1, tracker_id: 1 }.merge(filters))
 
   def query_of(href) = Rack::Utils.parse_nested_query(URI.parse(href).query)
 

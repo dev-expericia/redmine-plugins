@@ -1,9 +1,14 @@
 # Project overview
 
-A Redmine plugin that shows on each project's overview what everybody on the team holds and got done, and adds a
-ticket age column to ticket lists. It only reads: it never changes a ticket.
+A Redmine plugin that shows on each project's overview the tickets per status and what everybody on the team holds
+and got done, and adds a ticket age column to ticket lists. It only reads: it never changes a ticket.
 
 ## What you see
+
+In the **Issue tracking** box, Redmine's open and closed columns are replaced by one column for each of your
+statuses, in their order, and a total. Every number links to the ticket list with those tickets, and counts what the
+viewer may see, with or without subprojects as Redmine's own box does. With many statuses the table scrolls
+sideways.
 
 Two tables on the project overview, for people who may view tickets there:
 
@@ -35,7 +40,7 @@ Two tables on the project overview, for people who may view tickets there:
 Ticket lists get an **Age (days)** column (Options -> Columns): whole days since the ticket was created, up to
 today, also for closed tickets. Sorting it in descending order puts the oldest first.
 
-To make room for the tables, the project description and the issue tracking box use the full width of the overview.
+To make room for these tables, the project description and the issue tracking box use the full width of the overview.
 The other boxes stay in their two columns below.
 
 ## Requirements
@@ -49,7 +54,7 @@ There are no database migrations and no extra gems.
 1. Copy this folder into Redmine, so that you have `plugins/project_overview/init.rb`. Keep the folder name.
 2. Restart Redmine. If you precompile assets yourself, run that too.
 
-The tables and the column are there as soon as Redmine has restarted.
+The tables and the age column are there as soon as Redmine has restarted.
 
 ## Configure
 
@@ -76,12 +81,12 @@ Who gets the credit for a resolved ticket:
 ## The Redmine file it overrides
 
 The plugin replaces Redmine's `app/views/projects/show.html.erb` with its own copy, taken from Redmine 6.1.7. The
-copy moves the description, custom fields and issue tracking box above the two columns, adds the team tables, a
-stylesheet and a hook, and changes nothing else.
+copy moves the description, custom fields and issue tracking box above the two columns, replaces the table in that
+box with the per-status one, adds the team tables, a stylesheet and a hook, and changes nothing else.
 
 - **Upgrading Redmine:** the copy stays in place, so changes Redmine makes to that page do not show until the copy is
   updated. Before upgrading, compare the new original with `plugins/project_overview/app/views/projects/show.html.erb`.
-  The test `test_the_override_is_redmines_view_plus_the_added_lines` fails when the lines differ.
+  The test `test_the_override_is_redmines_view_with_only_the_known_changes` fails when the lines differ.
 - **Other plugins and themes:** only one copy of a view is used. If another plugin also overrides `projects/show`,
   the plugin whose folder name comes last in alphabetical order wins, and the other one's changes to the page are
   missing. Plugins that only use Redmine's hooks on this page keep working. Themes that only change CSS do too.

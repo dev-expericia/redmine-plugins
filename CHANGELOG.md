@@ -2,6 +2,12 @@
 
 Each plugin is versioned on its own. Release tags are `<plugin>-v<version>`.
 
+## project_overview 0.1.0 - unreleased
+
+- First release: team tables on the project overview (this month, last month, overall), an Age (days) column on
+  ticket lists, and a hook for other plugins to add boxes to the overview. Overrides `projects/show`.
+- Tested on Redmine 6.1.7.
+
 ## team_digest 0.1.0 - 2027-01-01
 
 - First release: one mail per recipient with the tickets completed since their previous digest and the open tickets

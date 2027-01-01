@@ -1,0 +1,72 @@
+<%# locals: title, css_class, since and before (both nil = overall), month (:this, :last or nil = no month links).
+    A number is a link only where a ticket filter gives exactly the same tickets. %>
+<% report = ProjectOverview::ContributionReport.new(@project, :since => since, :before => before)
+   rows = report.rows
+   columns = ProjectOverview::ContributionReport::COUNTS.dup
+   columns.delete(:support_new) unless report.support_column?
+   # Redmine's date filter includes both ends, to the second.
+   created = if before
+               {:created_on => "><#{since.utc.iso8601}|#{(before - 1).utc.iso8601}"}
+             elsif since
+               {:created_on => ">=#{since.utc.iso8601}"}
+             else
+               {}
+             end
+   # The other parameters on the page, such as another box's tab, stay as they are.
+   kept = request.query_parameters.except('team')
+   month_path = lambda do |changes|
+     query = kept.merge(changes).to_query
+     query.empty? ? project_path(@project) : "#{project_path(@project)}?#{query}"
+   end %>
+<div class="box project-overview-team <%= css_class %>">
+  <h3 class="icon icon-group"><%= sprite_icon('group', title) %></h3>
+  <% if month %>
+    <nav class="project-overview-months" aria-label="<%= l(:label_project_overview_months) %>">
+      <%= link_to l(:label_project_overview_this_month), month_path.({}), 'aria-current': ('true' if month == :this) %> ·
+      <%= link_to l(:label_project_overview_last_month), month_path.({'team' => 'last'}), 'aria-current': ('true' if month == :last) %>
+    </nav>
+  <% end %>
+  <% if rows.empty? %>
+    <p class="nodata"><%= l(:text_project_overview_no_members) %></p>
+  <% else %>
+  <div class="project-overview-scroll">
+  <table class="list">
+    <thead>
+      <tr>
+        <th><%= l(:label_project_overview_user) %></th>
+        <% columns.each do |column| %>
+          <th title="<%= l("text_project_overview_#{column}", :default => '') %>"><%= l("label_project_overview_#{column}") %></th>
+        <% end %>
+      </tr>
+    </thead>
+    <tbody>
+    <% rows.each do |row| %>
+      <tr class="<%= 'project-overview-me' if row.user == User.current %>">
+        <td class="name"><%= link_to_user(row.user) %></td>
+        <% columns.each do |column| %>
+          <td class="<%= column %>">
+            <% case column %>
+            <% when :open_now %>
+              <%= link_to row.open_now, project_issues_path(@project, :set_filter => 1, :assigned_to_id => row.user.id, :status_id => 'o') %>
+            <% when :raised %>
+              <%= link_to row.raised, project_issues_path(@project, {:set_filter => 1, :author_id => row.user.id, :status_id => '*'}.merge(created)) %>
+            <% else %>
+              <%= row[column] %>
+            <% end %>
+          </td>
+        <% end %>
+      </tr>
+    <% end %>
+    </tbody>
+    <tfoot>
+      <tr class="project-overview-total">
+        <th class="name"><%= l(:label_project_overview_total) %></th>
+        <% columns.each do |column| %>
+          <th class="<%= column %>"><%= rows.sum { |row| row[column] } %></th>
+        <% end %>
+      </tr>
+    </tfoot>
+  </table>
+  </div>
+  <% end %>
+</div>

@@ -1,0 +1,46 @@
+<% config = ProjectOverview::Settings.new %>
+<% statuses = IssueStatus.sorted.to_a %>
+
+<p>
+  <label for="settings_time_zone"><%= l(:label_project_overview_time_zone) %></label>
+  <%= select_tag 'settings[time_zone]',
+                 options_for_select(ActiveSupport::TimeZone.all.map { |zone| [zone.to_s, zone.name] }, config.time_zone.name),
+                 id: 'settings_time_zone' %>
+  <em class="info"><%= l(:text_project_overview_time_zone) %></em>
+</p>
+
+<% { resolved_statuses: ['resolved_status_ids', statuses, config.resolved_status_ids],
+     uncounted_statuses: ['uncounted_status_ids', statuses.select(&:is_closed?), config.uncounted_status_ids] }.each do |name, (key, offered, chosen)| %>
+  <p>
+    <label for="settings_<%= key %>"><%= l("label_project_overview_#{name}") %></label>
+    <%# The empty value keeps "none" when nothing is chosen, so the default does not come back. %>
+    <%= hidden_field_tag "settings[#{key}][]", '', id: nil %>
+    <%= select_tag "settings[#{key}][]", options_from_collection_for_select(offered, :id, :name, chosen),
+                   multiple: true, size: 6, id: "settings_#{key}" %>
+    <em class="info"><%= l("text_project_overview_#{name}") %></em>
+  </p>
+<% end %>
+
+<p>
+  <label for="settings_resolver_field_id"><%= l(:label_project_overview_resolver_field) %></label>
+  <%= select_tag 'settings[resolver_field_id]',
+                 options_from_collection_for_select(IssueCustomField.where(field_format: 'user', multiple: false).sorted,
+                                                    :id, :name, config.resolver_field&.id),
+                 include_blank: true, id: 'settings_resolver_field_id' %>
+  <em class="info"><%= l(:text_project_overview_resolver_field) %></em>
+</p>
+
+<% { support_projects: ['support_project_ids', config.support_project_ids],
+     support_pages: ['support_page_project_ids', config.support_page_project_ids] }.each do |name, (key, chosen)| %>
+  <p>
+    <label for="settings_<%= key %>"><%= l("label_project_overview_#{name}") %></label>
+    <%= hidden_field_tag "settings[#{key}][]", '', id: nil %>
+    <%# A chosen project that has since been archived must not be dropped by saving the page. %>
+    <%= select_tag "settings[#{key}][]",
+                   project_tree_options_for_select(
+                     Project.where.not(status: Project::STATUS_ARCHIVED).or(Project.where(id: chosen)).to_a
+                   ) { |project| { selected: ('selected' if chosen.include?(project.id)) } },
+                   multiple: true, size: 10, id: "settings_#{key}" %>
+    <em class="info"><%= l("text_project_overview_#{name}") %></em>
+  </p>
+<% end %>

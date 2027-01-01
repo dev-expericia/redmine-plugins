@@ -1,0 +1,14 @@
+<% last = params[:team].to_s == 'last'
+   since, before = last ? ProjectOverview::ContributionReport.last_month : [ProjectOverview::ContributionReport.month_start, nil]
+   title = if last
+             l(:label_project_overview_last_month_title,
+               :from => format_date(since.to_date), :to => format_date((before - 1).to_date))
+           else
+             l(:label_project_overview_this_month_title, :from => format_date(since.to_date))
+           end %>
+<%= render :partial => 'project_overview_team',
+           :locals => {:title => title, :css_class => 'project-overview-month', :since => since, :before => before,
+                       :month => (last ? :last : :this)} %>
+<%= render :partial => 'project_overview_team',
+           :locals => {:title => l(:label_project_overview_overall_title), :css_class => 'project-overview-overall',
+                       :since => nil, :before => nil, :month => nil} %>

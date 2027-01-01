@@ -1,0 +1,11 @@
+/* Wide tables scroll inside their box on narrow screens. */
+.project-overview-scroll { overflow-x: auto; }
+
+.project-overview-team table td, .project-overview-team table th { text-align: center; }
+.project-overview-team table td.name, .project-overview-team table th:first-child { text-align: left; }
+
+.project-overview-team .project-overview-months { margin-bottom: 8px; }
+.project-overview-team .project-overview-months a[aria-current] { font-weight: bold; text-decoration: underline; }
+
+/* The viewer's own row. */
+.project-overview-team table tr.project-overview-me td { background: #fff3c4; color: #333; font-weight: bold; }

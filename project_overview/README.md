@@ -1,0 +1,134 @@
+# Project overview
+
+A Redmine plugin that shows on each project's overview what everybody on the team holds and got done, and adds a
+ticket age column to ticket lists. It only reads: it never changes a ticket.
+
+## What you see
+
+Two tables on the project overview, for people who may view tickets there:
+
+- **Team: this month**, with links for **This month** and **Last month**
+- **Team: overall**
+
+| Column | Counts | Follows the month |
+|---|---|---|
+| Open now | Open tickets the person holds | no |
+| Support (new) | Tickets the person holds in the support projects that are still in their tracker's default status. Only when support projects are chosen | no |
+| Resolved | Tickets the person resolved, now in a resolved or closed status | yes, by when it was resolved |
+| Closed | Tickets the person resolved, now closed | yes, by when it was closed |
+| Verified | Closed tickets the person closed | yes, by when it was closed |
+| Raised | Tickets the person created, in any status | yes, by when it was created |
+
+- Every active member of the project and its subprojects has a row, also with nothing to count. A locked member has
+  one only when something counts for them. Groups have no row; their members do.
+- Rows are ordered by Resolved, then Closed, then Open now, then name. Your own row is highlighted, and the last row
+  is the total of the listed people.
+- **Open now** and **Raised** link to the ticket list with exactly those tickets. The other numbers have no link,
+  because no ticket filter gives the same tickets.
+- A reopened ticket is neither resolved nor closed. "Who resolved" and "who closed" are the latest move into those
+  statuses, not the assignee.
+- Each viewer gets counts of only what they may see: private tickets, hidden projects, private comments, hidden
+  custom fields and users they may not see are respected.
+- Whether subprojects' tickets are counted follows Redmine's "Display subprojects issues on main projects by
+  default". Support projects always include their subprojects.
+
+Ticket lists get an **Age (days)** column (Options -> Columns): whole days since the ticket was created, up to
+today, also for closed tickets. Sorting it in descending order puts the oldest first.
+
+To make room for the tables, the project description and the issue tracking box use the full width of the overview.
+The other boxes stay in their two columns below.
+
+## Requirements
+
+Redmine 6.1.0 or later. **Tested on 6.1.7 only**, with PostgreSQL.
+
+There are no database migrations and no extra gems.
+
+## Install
+
+1. Copy this folder into Redmine, so that you have `plugins/project_overview/init.rb`. Keep the folder name.
+2. Restart Redmine. If you precompile assets yourself, run that too.
+
+The tables and the column are there as soon as Redmine has restarted.
+
+## Configure
+
+Administration -> Plugins -> Project overview -> Configure.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| Time zone | Where a month starts and how ticket age is counted. | UTC |
+| Resolved statuses | Moving a ticket into one of these resolves it. | the status named "Resolved", if any |
+| Closed statuses not to count | For work that was not done. Every other closed status counts as closed. | the status named "Rejected", if any |
+| Resolver field | A single-value user field on tickets that names who resolved them. | none |
+| Support projects | Their untouched tickets get their own column. Subprojects are included. | none, so no column |
+| Pages with the Support column | Which projects' overviews show it, subprojects included. It is never shown inside a support project. | none chosen: every other project |
+
+The two status defaults go by the English names. In another language, choose them once. Once the page is saved, a
+status list with nothing chosen means none.
+
+Who gets the credit for a resolved ticket:
+
+- **Without a resolver field:** whoever moved it to a resolved status, or whoever closed it if it was never resolved.
+- **With a resolver field:** the person in the field, or, if it is empty or hidden from the viewer, whoever moved the
+  ticket to a resolved status. A ticket closed without either is credited to nobody in Resolved and Closed.
+
+## The Redmine file it overrides
+
+The plugin replaces Redmine's `app/views/projects/show.html.erb` with its own copy, taken from Redmine 6.1.7. The
+copy moves the description, custom fields and issue tracking box above the two columns, adds the team tables, a
+stylesheet and a hook, and changes nothing else.
+
+- **Upgrading Redmine:** the copy stays in place, so changes Redmine makes to that page do not show until the copy is
+  updated. Before upgrading, compare the new original with `plugins/project_overview/app/views/projects/show.html.erb`.
+  The test `test_the_override_is_redmines_view_plus_the_added_lines` fails when the lines differ.
+- **Other plugins and themes:** only one copy of a view is used. If another plugin also overrides `projects/show`,
+  the plugin whose folder name comes last in alphabetical order wins, and the other one's changes to the page are
+  missing. Plugins that only use Redmine's hooks on this page keep working. Themes that only change CSS do too.
+
+To see which file is in use, from the Redmine directory:
+
+    bin/rails runner -e production 'puts ProjectsController.new.lookup_context.find_template("projects/show").identifier'
+
+The path printed should be inside `plugins/project_overview`.
+
+## Add your own box
+
+Another plugin can put a box above the issue tracking box without overriding the page. The hook is
+`view_project_overview_above_issue_tracking`, and it gets `:project`:
+
+```ruby
+class MyPluginHooks < Redmine::Hook::ViewListener
+  def view_project_overview_above_issue_tracking(context)
+    return '' unless User.current.allowed_to?(:view_issues, context[:project])
+
+    context[:hook_caller].render(partial: 'my_plugin/box', locals: { project: context[:project] })
+  end
+end
+```
+
+The hook is called for everybody who can open the overview, so check permissions in your box, as above.
+
+## Uninstall
+
+1. Delete `plugins/project_overview`.
+2. Restart Redmine.
+
+Redmine's own overview page is back. Saved ticket queries that show or sort by Age (days) no longer do. The only thing
+left behind is one row in the `settings` table (`plugin_project_overview`), if the configuration page was ever saved.
+Redmine ignores it.
+
+## Limits
+
+- Every ticket of the project is read each time the overview is opened. Very large projects should try it first.
+- Months are calendar months. Heading dates use Redmine's date format.
+- The plugin's text is in English.
+
+## Tests
+
+From the root of the repository, `./test.sh`.
+
+## License
+
+GPL v2 or later, see the `LICENSE` file at the root of the repository. Copyright (C)
+[Expericia Technologies](https://expericia.com).

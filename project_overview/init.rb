@@ -5,7 +5,7 @@ Redmine::Plugin.register :project_overview do
   author 'Expericia Technologies'
   author_url 'https://expericia.com'
   description 'Ticket counts per status and per team member on the project overview, and an age column on ticket lists.'
-  version '0.1.0'
+  version '0.1.1'
   requires_redmine version_or_higher: '6.1.0'
   settings default: {}, partial: 'settings/project_overview'
 end

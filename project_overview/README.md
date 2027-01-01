@@ -28,8 +28,9 @@ Two tables on the project overview, for people who may view tickets there:
 | Verified | Closed tickets the person closed | yes, by when it was closed |
 | Raised | Tickets the person created, in any status | yes, by when it was created |
 
-- Every active member of the project and its subprojects has a row, also with nothing to count. A locked member has
-  one only when something counts for them. Groups have no row; their members do.
+- Every active member of the project itself has a row, also with nothing to count. Someone who is only a member of a
+  subproject has one when something counts for them, and so does a locked member. Groups have no row; their members
+  do.
 - Rows are ordered by Resolved, then Closed, then Open now, then name. Your own row is highlighted, and the last row
   is the total of the listed people.
 - **Open now** and **Raised** link to the ticket list with exactly those tickets. The other numbers have no link,

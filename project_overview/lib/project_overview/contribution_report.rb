@@ -2,8 +2,8 @@
 
 module ProjectOverview
   # What each person holds and contributed in a project, counted from the tickets the current user may see.
-  # Read-only. Only members of the project or its subprojects get a row: every active one, and a locked one
-  # when something counts for them.
+  # Read-only. Only members of the project or its subprojects get a row: every active member of the
+  # project itself, and a subproject's or locked member when something counts for them.
   #
   # With +since+ and +before+, a ticket counts for Resolved, Closed, Verified and Raised only if that column's
   # action happened in that time. Open now and Support are what the person holds now, whatever the dates.
@@ -50,7 +50,7 @@ module ProjectOverview
       hold(scope.open, :open_now)
       hold(untouched_support_tickets, :support_new) if support_column?
 
-      listed = active_visible_member_ids
+      listed = active_visible_direct_member_ids
       # type: 'User' leaves out groups and the anonymous user.
       users = User.where(id: member_ids, type: 'User')
                   .select { |user| listed.include?(user.id) || @totals.key?(user.id) }
@@ -103,9 +103,8 @@ module ProjectOverview
     end
 
     # Who is listed even with nothing to count: only people the viewer could find in a members box.
-    def active_visible_member_ids
-      projects = @project.self_and_descendants.active.visible
-      User.active.visible.where(id: Member.where(project_id: projects.select(:id)).select(:user_id)).ids.to_set
+    def active_visible_direct_member_ids
+      User.active.visible.where(id: Member.where(project_id: @project.id).select(:user_id)).ids.to_set
     end
 
     def scope

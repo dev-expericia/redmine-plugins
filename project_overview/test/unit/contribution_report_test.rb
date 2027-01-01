@@ -237,9 +237,24 @@ class ProjectOverviewContributionReportTest < ActiveSupport::TestCase
     ticket(assigned_to: @ben)
     Member.where(project_id: @project.id, user_id: @ben.id).destroy_all
 
-    assert_zero row(module_member)
+    assert_nil row(module_member), 'only in a subproject, with nothing to count'
     assert_nil row(outsider)
     assert_nil row(@ben), 'a ticket kept after leaving the project'
+  end
+
+  def test_someone_only_in_a_subproject_has_a_row_once_something_counts
+    child = new_project(parent: @project)
+    module_member = person('Module', project: child)
+    assert_nil row(module_member)
+
+    ticket(project: child, assigned_to: module_member)
+    assert_equal 1, row(module_member).open_now
+  end
+
+  def test_members_of_the_project_itself_are_listed_with_nothing_to_count
+    new_project(parent: @project)
+
+    assert_zero row(@ben)
   end
 
   def test_groups_and_non_users_get_no_row_but_group_members_do
@@ -283,10 +298,11 @@ class ProjectOverviewContributionReportTest < ActiveSupport::TestCase
     assert_nil row(secret)
   end
 
-  def test_zero_rows_respect_the_roles_user_visibility
+  def test_a_subproject_member_is_not_revealed_once_the_subproject_is_hidden
     child = new_project(parent: @project, is_public: true)
     stranger = person('Stranger', project: child)
-    [Role.find(1), Role.non_member].each { |r| r.update!(users_visibility: 'members_of_visible_projects') }
+    ticket(project: child, assigned_to: stranger)
+    Role.non_member.add_permission!(:view_issues)
     User.current = User.find(@viewer.id)
     assert_not_nil row(stranger), 'a public subproject is visible'
 

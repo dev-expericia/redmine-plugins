@@ -3,6 +3,10 @@
 A Redmine plugin that shows on each project's overview the tickets per status and what everybody on the team holds
 and got done, and adds a ticket age column to ticket lists. It only reads: it never changes a ticket.
 
+![A project overview with the status columns and the two team tables](docs/overview.png)
+
+The screenshot shows made-up data.
+
 ## What you see
 
 In the **Issue tracking** box, Redmine's open and closed columns are replaced by one column for each of your

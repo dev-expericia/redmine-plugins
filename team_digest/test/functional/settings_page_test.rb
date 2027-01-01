@@ -54,6 +54,16 @@ class TeamDigestSettingsPageTest < Redmine::ControllerTest
     end
   end
 
+  def test_saving_the_settings_keeps_when_each_recipient_was_last_sent_to
+    TeamDigest::LastRun.record(@reader, local(NOW))
+
+    with_digest_settings do
+      post :plugin, params: { id: 'team_digest', settings: { per_person_cap: '5' } }
+    end
+
+    assert_equal local(NOW), TeamDigest::LastRun.read(User.find(@reader.id))
+  end
+
   def test_the_lists_can_be_emptied_again
     with_digest_settings do
       %w[project_ids user_ids status_ids].each do |key|

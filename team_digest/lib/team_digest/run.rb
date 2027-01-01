@@ -1,7 +1,7 @@
 # frozen_string_literal: true
 
 module TeamDigest
-  # One digest run: who gets it, and what stops it.
+  # One digest run: who gets it, what stops it, and how far each recipient has been told.
   class Run
     # Why nothing at all was sent, or nil.
     attr_reader :problem
@@ -9,6 +9,8 @@ module TeamDigest
     # +test_to+ is the address of an active user: only that user gets a mail, their own digest.
     def initialize(now:, since: nil, test_to: nil, dry_run: false, out: $stdout)
       @now = now
+      # A trial must not move anybody's period.
+      @trial = dry_run || test_to.present?
       @since = since
       @test_to = test_to
       @out = out
@@ -21,8 +23,9 @@ module TeamDigest
       @problem = problem_with(settings, recipients)
       return if @problem
 
-      window = ReportWindow.for(now: @now, zone: settings.time_zone, since: @since)
-      recipients.each { |user| send_to(user, window, settings) }
+      # A bad SINCE stops the run here, not once per recipient.
+      ReportWindow.parse_since(@since, now: @now, zone: settings.time_zone)
+      recipients.each { |user| send_to(user, settings) }
     end
 
     # Ids of the users who got a mail (or would have), and of those whose mail failed.
@@ -41,8 +44,13 @@ module TeamDigest
       end
     end
 
-    def send_to(user, window, settings)
-      @delivery.deliver(user) do
+    def send_to(user, settings)
+      done = -> { LastRun.record(user, @now) } unless @trial
+      @delivery.deliver(user, done: done) do
+        previous = LastRun.read(user)
+        window = ReportWindow.for(now: @now, zone: settings.time_zone, since: @since, previous: previous)
+        # On a first run, note where it starts before sending, so that a failure does not lose the period.
+        LastRun.record(user, window.since) unless previous || @trial
         report = Report.new(window: window, viewer: user, settings: settings)
         next DigestMailer.digest(user, report, test: @test_to.present?) unless report.empty?
 

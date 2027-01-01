@@ -168,6 +168,156 @@ class TeamDigestRunTest < ActiveSupport::TestCase
     assert_includes mail.decoded, 'Still open'
   end
 
+  # --- the period
+
+  def last_run(user) = TeamDigest::LastRun.read(User.find(user.id))
+
+  def run_at(time, **options) = at(time) { run_digest(**options) }
+
+  def assert_listed(mail, subject, listed: true)
+    bodies(mail).each { |body| assert_equal listed, body.include?(subject), "#{subject} listed: #{!listed}" }
+  end
+
+  def test_what_is_completed_after_a_run_is_in_the_next_one
+    with_settings(date_format: '%Y-%m-%d') do
+      run_at('2027-03-10 18:00')
+      move(ticket('Late work'), 'Closed', by: @ben, on: '2027-03-10 20:00')
+      run_at('2027-03-11 18:00')
+    end
+
+    first, second = deliveries
+    assert_listed first, 'Late work', listed: false
+    assert_listed second, 'Late work'
+    assert_listed second, 'Done today', listed: false
+    bodies(second).each { |body| assert_includes body, 'from 2027-03-10 18:00 to 2027-03-11 18:00 (Tokyo)' }
+  end
+
+  def test_a_ticket_completed_exactly_when_a_run_starts_is_in_one_digest_only
+    move(ticket('On the boundary'), 'Closed', by: @ben, on: '2027-03-10 18:00')
+
+    run_at('2027-03-10 18:00')
+    run_at('2027-03-11 18:00')
+    run_at('2027-03-12 18:00')
+
+    assert_equal [false, true, false], deliveries.map { |mail| mail.text_part.decoded.include?('On the boundary') }
+  end
+
+  def test_the_first_run_starts_at_local_midnight
+    move(ticket('Last evening'), 'Closed', by: @ben, on: '2027-03-09 23:59')
+    move(ticket('At midnight'), 'Closed', by: @ben, on: '2027-03-10 00:00')
+
+    run_digest
+
+    assert_listed deliveries.sole, 'Last evening', listed: false
+    assert_listed deliveries.sole, 'At midnight'
+  end
+
+  def test_each_recipient_has_their_own_period
+    second = person('Second')
+    both = { user_ids: [@reader.id.to_s, second.id.to_s] }
+
+    run_at('2027-03-10 09:00', settings: both)
+    refusing(@reader.mail) { run_at('2027-03-10 18:00', settings: both) }
+    assert_equal local('2027-03-10 09:00'), last_run(@reader)
+    assert_equal local('2027-03-10 18:00'), last_run(second)
+    deliveries.clear
+    run_at('2027-03-11 18:00', settings: both)
+
+    by_address = deliveries.index_by { |mail| mail.to.sole }
+    assert_listed by_address[@reader.mail], 'Done today'
+    assert_listed by_address[second.mail], 'Done today', listed: false
+  end
+
+  def test_a_failed_first_delivery_does_not_lose_that_day_either
+    refusing(@reader.mail) { run_at('2027-03-10 18:00') }
+
+    run_at('2027-03-11 18:00')
+
+    assert_listed deliveries.sole, 'Done today'
+  end
+
+  def test_mail_that_cannot_go_out_does_not_move_the_period
+    ActionMailer::Base.stubs(:perform_deliveries).returns(false)
+
+    run_digest
+
+    # Still owed everything since the first digest would have started.
+    assert_equal local('2027-03-10 00:00'), last_run(@reader)
+  end
+
+  def test_a_dry_run_and_a_test_address_do_not_move_the_period
+    run_digest(dry_run: true)
+    run_digest(test_to: @reader.mail)
+    assert_nil last_run(@reader)
+
+    run_at('2027-03-10 12:00')
+    run_digest(dry_run: true)
+    run_digest(test_to: @reader.mail)
+    assert_equal local('2027-03-10 12:00'), last_run(@reader)
+  end
+
+  def test_a_run_with_nothing_to_report_counts_as_a_run
+    stranger = User.generate!
+    [@project, @child].each { |project| project.update!(is_public: false) }
+
+    run_digest(settings: { user_ids: [stranger.id.to_s] })
+
+    assert_equal local(NOW), last_run(stranger)
+  end
+
+  def test_since_widens_past_the_previous_run
+    run_at('2027-03-10 18:00')
+
+    run_at('2027-03-11 18:00', since: '2027-03-10')
+
+    assert_listed deliveries.last, 'Done today'
+  end
+
+  def test_a_long_pause_looks_back_fourteen_days_only
+    run_at('2027-02-01 18:00')
+    move(ticket('Twenty days old'), 'Closed', by: @ben, on: '2027-02-18 12:00')
+    move(ticket('Thirteen days old'), 'Closed', by: @ben, on: '2027-02-25 12:00')
+
+    run_digest
+
+    assert_listed deliveries.last, 'Twenty days old', listed: false
+    assert_listed deliveries.last, 'Thirteen days old'
+  end
+
+  def test_saving_their_own_account_preferences_keeps_the_period
+    run_digest
+    preference = User.find(@reader.id).pref
+
+    preference.safe_attributes = { 'hide_mail' => '0', 'time_zone' => 'Tokyo' }
+    preference.save!
+
+    assert_equal local(NOW), last_run(@reader)
+  end
+
+  def test_an_unreadable_stored_time_is_treated_as_a_first_run
+    preference = User.find(@reader.id).pref
+    preference[TeamDigest::LastRun::KEY] = 'not a time'
+    preference.save!
+
+    run = run_digest
+
+    assert_empty run.failed
+    assert_listed deliveries.sole, 'Done today'
+  end
+
+  def test_a_period_that_cannot_be_stored_is_a_failure_and_the_others_still_go_out
+    second = person('Second')
+    both = { user_ids: [@reader.id.to_s, second.id.to_s] }
+    run_at('2027-03-10 09:00', settings: both)
+    deliveries.clear
+    TeamDigest::LastRun.stubs(:record).raises(RuntimeError).then.returns(true)
+
+    run = run_digest(settings: both)
+
+    assert_equal [@reader.id], run.failed
+    assert_equal 2, deliveries.size
+  end
+
   # --- delivery
 
   def test_a_successful_send_leaves_no_ticket_text_or_address_in_the_log_even_at_debug_level

@@ -13,19 +13,21 @@ module TeamDigest
       @failed = []
     end
 
-    # The block builds the user's mail, or returns nil when there is nothing to send them. An error in the block
-    # is that user's failure, and so is a mail that cannot go out (a dry run only says so).
-    def deliver(user)
+    # The block builds the user's mail, or returns nil when there is nothing to send them. +done+ is called when
+    # the run succeeded for this user: their mail went out, or there was none to send. An error in either is that
+    # user's failure, and so is a mail that cannot go out (a dry run only says so).
+    def deliver(user, done: nil)
       raising_delivery_errors do
         mail = yield
-        next unless mail
+        if mail
+          # Redmine drops such a mail without raising anything.
+          problem = undeliverable(user)
+          next refuse(user, mail, problem) if problem
 
-        # Redmine drops such a mail without raising anything.
-        problem = undeliverable(user)
-        next refuse(user, mail, problem) if problem
-
-        @dry_run ? preview("would send to #{user.mail}", mail) : send_quietly(mail)
-        @sent << user.id
+          @dry_run ? preview("would send to #{user.mail}", mail) : send_quietly(mail)
+          @sent << user.id
+        end
+        done&.call
       end
     rescue StandardError => e
       # Error messages can hold addresses or ticket text, so only class names are logged.

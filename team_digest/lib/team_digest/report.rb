@@ -50,7 +50,7 @@ module TeamDigest
              .where(issues: { project_id: @settings.project_ids, status_id: done })
              .where(journal_details: { property: 'attr', prop_key: 'status_id', value: values })
              .where.not(journal_details: { old_value: values })
-             .where(journals: { created_on: window.since..window.until })
+             .where(journals: { created_on: window.since...window.until })
              .reorder('journals.created_on', 'journals.id')
              .preload(:user, issue: :project)
     end

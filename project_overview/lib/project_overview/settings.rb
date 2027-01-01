@@ -7,6 +7,7 @@ module ProjectOverview
     DEFAULT_ZONE = 'UTC'
     DEFAULT_RESOLVED = 'Resolved'
     DEFAULT_UNCOUNTED = 'Rejected'
+    DEFAULT_IN_PROGRESS = 'In Progress'
 
     def initialize
       @values = Setting.plugin_project_overview.to_h.stringify_keys
@@ -18,6 +19,11 @@ module ProjectOverview
 
     def resolved_status_ids
       statuses('resolved_status_ids', IssueStatus.where(name: DEFAULT_RESOLVED))
+    end
+
+    # Only for the release view.
+    def in_progress_status_ids
+      statuses('in_progress_status_ids', IssueStatus.where(name: DEFAULT_IN_PROGRESS))
     end
 
     # Closed statuses that mean the work was not done.
@@ -38,6 +44,9 @@ module ProjectOverview
 
     # The projects whose pages may show the support column; empty means every project.
     def support_page_project_ids = projects('support_page_project_ids')
+
+    # The projects whose overview has the release view, without their subprojects.
+    def release_project_ids = projects('release_project_ids')
 
     private
 

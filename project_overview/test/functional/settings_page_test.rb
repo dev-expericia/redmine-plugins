@@ -28,13 +28,30 @@ class ProjectOverviewSettingsPageTest < Redmine::ControllerTest
     assert_select "select[name='settings[uncounted_status_ids][]'] option[value='#{status('New').id}']", 0
     assert_select "select[name='settings[resolver_field_id]'] option[selected]", 0
     assert_select "select[name='settings[support_project_ids][]'] option[selected]", 0
+    assert_select "select[name='settings[release_project_ids][]'] option[selected]", 0
+    assert_select "select[name='settings[in_progress_status_ids][]'] option[value='#{status('Closed').id}']", 0
     assert_select '.translation_missing', 0
+  end
+
+  def test_the_release_view_settings_are_saved_and_shown_again
+    post :plugin, params: { id: 'project_overview', settings: {
+      release_project_ids: ['', @project.id.to_s], in_progress_status_ids: ['', status('Feedback').id.to_s]
+    } }
+
+    settings = ProjectOverview::Settings.new
+    assert_equal [@project.id], settings.release_project_ids
+    assert_equal [status('Feedback').id], settings.in_progress_status_ids
+
+    show
+    assert_select option('release_project_ids', @project.id)
+    assert_select option('in_progress_status_ids', status('Feedback').id)
   end
 
   def test_every_list_can_be_emptied
     show
 
-    %w[resolved_status_ids uncounted_status_ids support_project_ids support_page_project_ids].each do |key|
+    %w[resolved_status_ids in_progress_status_ids uncounted_status_ids support_project_ids support_page_project_ids
+       release_project_ids].each do |key|
       assert_select "input[type=hidden][name='settings[#{key}][]'][value='']"
     end
   end

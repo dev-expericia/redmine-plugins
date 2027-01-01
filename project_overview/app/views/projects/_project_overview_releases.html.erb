@@ -1,0 +1,61 @@
+<%# The "Sprints and releases" box of a chosen project's overview. Read-only. %>
+<% if @project.active? && ProjectOverview::Settings.new.release_project_ids.include?(@project.id) &&
+      User.current.allowed_to?(:view_issues, @project) %>
+  <% view = ProjectOverview::ReleaseView.new(@project, viewer: User.current) %>
+  <div class="box project-overview-releases">
+    <h3><%= l(:label_project_overview_releases_title) %></h3>
+    <% if view.empty? %>
+      <p class="nodata"><%= l(:text_project_overview_no_versions) %></p>
+    <% end %>
+    <% [[:sprint, 'project-overview-sprints', view.sprints],
+        [:release, 'project-overview-release-list', view.releases]].each do |kind, css, rows| %>
+      <% next if rows.empty? %>
+      <% dated = kind == :sprint %>
+      <h4><%= l("label_project_overview_#{kind}s") %></h4>
+      <div class="project-overview-scroll">
+        <table class="list <%= css %>">
+          <thead>
+            <tr>
+              <th><%= l("label_project_overview_#{kind}") %></th>
+              <% if dated %><th><%= l(:label_project_overview_due) %></th><% end %>
+              <th><%= l(:label_project_overview_tickets) %></th>
+              <th><%= l(:label_project_overview_todo) %></th>
+              <th><%= l(:label_project_overview_in_progress) %></th>
+              <th><%= l(:label_project_overview_resolved_waiting) %></th>
+              <th><%= l(:label_project_overview_done) %></th>
+              <th><%= l(:label_project_overview_percent_done) %></th>
+              <th class="holders"><%= l(:label_project_overview_held_by) %></th>
+            </tr>
+          </thead>
+          <tbody>
+            <% rows.each do |row| %>
+              <tr class="<%= 'project-overview-current' if row.current? %>">
+                <td class="name">
+                  <%= link_to row.version.name, version_path(row.version) %>
+                  <% if row.current? %><span class="project-overview-tag"><%= l(:label_project_overview_current) %></span><% end %>
+                  <% if row.overdue? %><span class="project-overview-tag project-overview-urgent"><%= l(:label_project_overview_overdue) %></span><% end %>
+                </td>
+                <% if dated %><td class="due"><%= format_date(row.version.effective_date) %></td><% end %>
+                <td><%= row.tickets %></td>
+                <td><%= row.todo %></td>
+                <td><%= row.progress %></td>
+                <td><%= row.resolved %></td>
+                <td><%= row.done %></td>
+                <td><%= l(:text_project_overview_percent, :percent => row.percent) if row.percent %></td>
+                <td class="holders">
+                  <% row.holders.each do |name, count| %>
+                    <span class="project-overview-holder"><%= name || l(:label_project_overview_unassigned) %> <strong><%= count %></strong></span>
+                  <% end %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    <% end %>
+    <p>
+      <%= link_to l(:label_project_overview_unversioned, :count => view.unversioned_count),
+                  project_issues_path(@project, view.unversioned_filter), :class => 'project-overview-unversioned' %>
+    </p>
+  </div>
+<% end %>

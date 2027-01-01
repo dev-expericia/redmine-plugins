@@ -18,6 +18,32 @@ class ProjectOverviewSettingsTest < ActiveSupport::TestCase
     assert_nil settings.resolver_field
     assert_equal [], settings.support_project_ids
     assert_equal [], settings.support_page_project_ids
+    assert_equal [], settings.release_project_ids
+    assert_equal [], settings.in_progress_status_ids
+  end
+
+  def test_in_progress_is_the_status_of_that_name_if_there_is_one
+    added = IssueStatus.generate!(name: 'In Progress')
+
+    assert_equal [added.id], settings.in_progress_status_ids
+  end
+
+  def test_settings_saved_by_0_1_0_have_the_new_defaults
+    added = IssueStatus.generate!(name: 'In Progress')
+    Setting.plugin_project_overview = { 'time_zone' => 'Tokyo', 'resolved_status_ids' => [''],
+                                        'uncounted_status_ids' => [''], 'resolver_field_id' => '',
+                                        'support_project_ids' => [''], 'support_page_project_ids' => [''] }
+
+    assert_equal [added.id], settings.in_progress_status_ids
+    assert_equal [], settings.release_project_ids
+  end
+
+  def test_a_saved_empty_choice_means_none
+    IssueStatus.generate!(name: 'In Progress')
+    configure(in_progress_status_ids: [''], release_project_ids: [''])
+
+    assert_equal [], settings.in_progress_status_ids
+    assert_equal [], settings.release_project_ids
   end
 
   def test_defaults_without_statuses_of_those_names
@@ -44,8 +70,10 @@ class ProjectOverviewSettingsTest < ActiveSupport::TestCase
   end
 
   def test_deleted_projects_drop_out
-    configure(support_project_ids: ['', '999999'], support_page_project_ids: ['999999'])
+    configure(support_project_ids: ['', '999999'], support_page_project_ids: ['999999'],
+              release_project_ids: ['999999'])
 
     assert_equal [], settings.support_project_ids
+    assert_equal [], settings.release_project_ids
   end
 end

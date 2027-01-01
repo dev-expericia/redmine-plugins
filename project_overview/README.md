@@ -1,7 +1,8 @@
 # Project overview
 
 A Redmine plugin that shows on each project's overview the tickets per status and what everybody on the team holds
-and got done, and adds a ticket age column to ticket lists. It only reads: it never changes a ticket.
+and got done, can show where each sprint and release stands, and adds a ticket age column to ticket lists. It only
+reads: it never changes a ticket.
 
 ![A project overview with the status columns and the two team tables](docs/overview.png)
 
@@ -42,6 +43,26 @@ Two tables on the project overview, for people who may view tickets there:
 - Whether subprojects' tickets are counted follows Redmine's "Display subprojects issues on main projects by
   default". Support projects always include their subprojects.
 
+### Sprints and releases
+
+Projects that plan in Redmine's versions can have a **Sprints and releases** box (off until you choose the project). It
+sits above the issue tracking box, and above any box another plugin adds there.
+
+![The sprints and releases box: tickets per sprint and release by progress (made-up data)](docs/releases.png)
+
+- It lists the project's own versions that are not closed. Those with a due date are **sprints**, earliest first; those
+  without are **releases**, in name order (R9 before R10). A version shared from another project is not listed.
+- Per version: **Tickets**, **To do**, **In progress**, **Resolved (awaiting check)**, **Done**, **% done** (rounded
+  down) and who holds the tickets that are not done, most first and unassigned last.
+- **Done** is any closed status that counts. Tickets in a status "not to count" are in no number. **Resolved** and
+  **In progress** are the chosen statuses (a status in both is resolved). Every other open ticket is **To do**.
+- **Current** marks the sprints due on the first date that is not past. **Overdue** marks a sprint whose date has passed
+  and that has tickets not done. Both go by the configured time zone.
+- Below, a link lists the open tickets that are in no version (resolved ones included).
+- Subprojects' tickets are always counted, whatever "Display subprojects issues on main projects by default" says.
+- Only tickets the viewer may see are counted. The box needs the permission to view issues, and a closed project
+  has none.
+
 Ticket lists get an **Age (days)** column (Options -> Columns): whole days since the ticket was created, up to
 today, also for closed tickets. Sorting it in descending order puts the oldest first.
 
@@ -67,14 +88,16 @@ Administration -> Plugins -> Project overview -> Configure.
 
 | Setting | Meaning | Default |
 |---|---|---|
-| Time zone | Where a month starts and how ticket age is counted. | UTC |
+| Time zone | Where a month and a day start, and how ticket age is counted. | UTC |
 | Resolved statuses | Moving a ticket into one of these resolves it. | the status named "Resolved", if any |
 | Closed statuses not to count | For work that was not done. Every other closed status counts as closed. | the status named "Rejected", if any |
+| In progress statuses | Open tickets in one of these are "In progress" in the release view. | the status named "In Progress", if any |
 | Resolver field | A single-value user field on tickets that names who resolved them. | none |
 | Support projects | Their untouched tickets get their own column. Subprojects are included. | none, so no column |
 | Pages with the Support column | Which projects' overviews show it, subprojects included. It is never shown inside a support project. | none chosen: every other project |
+| Projects with the release view | Which projects' overviews have the Sprints and releases box. Their subprojects only if chosen too. | none, so no box |
 
-The two status defaults go by the English names. In another language, choose them once. Once the page is saved, a
+The three status defaults go by the English names. In another language, choose them once. Once the page is saved, a
 status list with nothing chosen means none.
 
 Who gets the credit for a resolved ticket:
@@ -87,7 +110,8 @@ Who gets the credit for a resolved ticket:
 
 The plugin replaces Redmine's `app/views/projects/show.html.erb` with its own copy, taken from Redmine 6.1.7. The
 copy moves the description, custom fields and issue tracking box above the two columns, replaces the table in that
-box with the per-status one, adds the team tables, a stylesheet and a hook, and changes nothing else.
+box with the per-status one, adds the sprints and releases box, the team tables, a stylesheet and a hook, and changes
+nothing else.
 
 - **Upgrading Redmine:** the copy stays in place, so changes Redmine makes to that page do not show until the copy is
   updated. Before upgrading, compare the new original with `plugins/project_overview/app/views/projects/show.html.erb`.

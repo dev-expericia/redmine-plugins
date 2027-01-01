@@ -9,3 +9,14 @@
 
 /* The viewer's own row. */
 .project-overview-team table tr.project-overview-me td { background: #fff3c4; color: #333; font-weight: bold; }
+
+/* Sprints and releases box. */
+.project-overview-releases table td, .project-overview-releases table th { text-align: center; }
+.project-overview-releases table td.name, .project-overview-releases table th:first-child,
+.project-overview-releases table td.holders, .project-overview-releases table th.holders { text-align: left; }
+.project-overview-releases table td.due { white-space: nowrap; }
+.project-overview-releases .project-overview-holder { display: inline-block; margin-right: 10px; }
+.project-overview-releases tr.project-overview-current td { background: #eef2ff; color: #333; }
+.project-overview-releases tr.project-overview-current td.name a { font-weight: bold; }
+.project-overview-releases .project-overview-tag { font-size: 0.85em; border: 1px solid #9ca3af; border-radius: 10px; padding: 0 7px; margin-left: 4px; }
+.project-overview-releases .project-overview-urgent { border-color: #b45309; color: #92400e; font-weight: bold; }

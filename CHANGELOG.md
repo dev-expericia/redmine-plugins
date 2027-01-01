@@ -2,6 +2,14 @@
 
 Each plugin is versioned on its own. Release tags are `<plugin>-v<version>`.
 
+## project_overview 0.2.0 - 2027-01-01
+
+- A "Sprints and releases" box on the overview of chosen projects: per version that is not closed, its tickets by
+  progress, the share done, who holds the open ones, marks for the current and overdue sprints, and a link to the open
+  tickets in no version. Off until a project is chosen.
+- New settings: "Projects with the release view" and "In progress statuses".
+- Tested on Redmine 6.1.7.
+
 ## project_overview 0.1.1 - 2027-01-01
 
 - Team tables: someone who is only a member of a subproject no longer gets a row of zeros on the parent project.

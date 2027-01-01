@@ -44,6 +44,8 @@
   </ul>
   <% end %>
 
+  <%= render :partial => 'project_overview_releases' %>
+
   <%= call_hook(:view_project_overview_above_issue_tracking, :project => @project) %>
 
   <% if User.current.allowed_to?(:view_issues, @project) %>

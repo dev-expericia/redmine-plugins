@@ -248,6 +248,7 @@ class ProjectOverviewPageTest < Redmine::ControllerTest
   def test_the_override_is_redmines_view_with_only_the_known_changes
     added = [
       "<%# Override of Redmine 6.1.7 app/views/projects/show.html.erb, by the project_overview plugin. %>",
+      "<%= render :partial => 'project_overview_releases' %>",
       "<%= call_hook(:view_project_overview_above_issue_tracking, :project => @project) %>",
       "<%= render :partial => 'project_overview_status_counts' %>",
       "<%= render :partial => 'project_overview_teams' %>",

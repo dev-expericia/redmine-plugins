@@ -92,7 +92,7 @@ of a ticket of the chosen projects whose status changed in the last 14 days (or 
   assignment.
 - Each person has their own period. The first one starts where this run's digest to the chosen recipients does (the
   earliest of them). If at least one of them had a digest before, work done since the team's previous digest is in it.
-- Each person considered for a copy gets a `team_digest_last_run` entry in their Redmine preferences, also when there
+- Each person considered for a copy who has an email address gets a `team_digest_last_run` entry in their Redmine preferences, also when there
   was nothing to send them.
 
 ## Try it first
@@ -160,7 +160,7 @@ sends copies again to everyone involved in that longer period.
 
 Two things are left behind, and Redmine ignores both: one row in the `settings` table (`plugin_team_digest`), if the
 configuration page was ever saved, and a `team_digest_last_run` entry in the preferences of each chosen recipient and
-each user considered for a personal copy.
+each user with an email address who was considered for a personal copy.
 
 ## Limits
 

@@ -30,6 +30,8 @@ module TeamDigest
       @reopened ||= @settings.show_reopened? ? grouped(reopening_moves) : []
     end
 
+    def awaiting_chosen? = @settings.awaiting_status_ids.any?
+
     # [assignee name, number of tickets now awaiting a check], most first and unassigned (nil) last.
     def waiting
       @waiting ||= @personal ? [] : waiting_by_assignee

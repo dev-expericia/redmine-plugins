@@ -2,11 +2,17 @@
                                   until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
                                   zone: @report.window.zone.name) %></p>
 
-<h2><%= l(:label_team_digest_completed) %> (<%= @report.completed_count %>)</h2>
-<% if @report.completed.empty? %>
+<% [[:label_team_digest_completed, @report.completed, @report.completed_count],
+    [:label_team_digest_awaiting, @report.awaiting, @report.awaiting_count],
+    [:label_team_digest_rejected, @report.rejected, @report.rejected_count],
+    [:label_team_digest_reopened, @report.reopened, @report.reopened_count]].each do |label, groups, count| %>
+<%# Only "Completed" is shown when it is empty. %>
+<% next if groups.empty? && label != :label_team_digest_completed %>
+<h2><%= l(label) %> (<%= count %>)</h2>
+<% if groups.empty? %>
   <p><%= l(:text_team_digest_no_completed) %></p>
 <% end %>
-<% @report.completed.each do |group| %>
+<% groups.each do |group| %>
   <h3><%= group.name || l(:label_team_digest_unknown_user) %> (<%= group.total %>)</h3>
   <ul>
     <% group.items.each do |item| %>
@@ -15,6 +21,30 @@
   </ul>
 <% end %>
 
+<% end %>
+<% if @report.waiting.any? %>
+<% largest = @report.waiting.map(&:last).max %>
+<h2><%= l(:label_team_digest_waiting) %> (<%= @report.waiting.sum(&:last) %>)</h2>
+<%# Bars are table cells, which mail clients draw without images or SVG. %>
+<table class="team-digest-waiting" cellpadding="2" cellspacing="0">
+  <% @report.waiting.each do |name, count| %>
+    <% width = (count * 100.0 / largest).round %>
+    <tr>
+      <td><%= name || l(:label_team_digest_unassigned) %></td>
+      <td align="right"><%= count %></td>
+      <td width="200">
+        <table width="100%" cellpadding="0" cellspacing="0" style="border: 0; margin: 0">
+          <tr>
+            <td width="<%= width %>%" bgcolor="#628db6" style="border: 0; padding: 0; width: <%= width %>%; background-color: #628db6">&nbsp;</td>
+            <% if width < 100 %><td style="border: 0; padding: 0"></td><% end %>
+          </tr>
+        </table>
+      </td>
+    </tr>
+  <% end %>
+</table>
+
+<% end %>
 <h2><%= l(:label_team_digest_open) %> (<%= @report.open_count %>)</h2>
 <% if @report.open_groups.empty? %>
   <p><%= l(:text_team_digest_no_open) %></p>

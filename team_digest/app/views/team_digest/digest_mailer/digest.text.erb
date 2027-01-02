@@ -2,11 +2,17 @@
                                 until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
                                 zone: @report.window.zone.name) %>
 
-== <%= l(:label_team_digest_completed) %> (<%= @report.completed_count %>) ==
-<% if @report.completed.empty? -%>
+<% [[:label_team_digest_completed, @report.completed, @report.completed_count],
+    [:label_team_digest_awaiting, @report.awaiting, @report.awaiting_count],
+    [:label_team_digest_rejected, @report.rejected, @report.rejected_count],
+    [:label_team_digest_reopened, @report.reopened, @report.reopened_count]].each do |label, groups, count| -%>
+<%# Only "Completed" is shown when it is empty. -%>
+<% next if groups.empty? && label != :label_team_digest_completed -%>
+== <%= l(label) %> (<%= count %>) ==
+<% if groups.empty? -%>
 <%= l(:text_team_digest_no_completed) %>
 <% end -%>
-<% @report.completed.each do |group| -%>
+<% groups.each do |group| -%>
 
 <%= group.name || l(:label_team_digest_unknown_user) %> (<%= group.total %>)
 <% group.items.each do |item| -%>
@@ -15,6 +21,14 @@
 <% end -%>
 <% end -%>
 
+<% end -%>
+<% if @report.waiting.any? -%>
+== <%= l(:label_team_digest_waiting) %> (<%= @report.waiting.sum(&:last) %>) ==
+<% @report.waiting.each do |name, count| -%>
+<%= name || l(:label_team_digest_unassigned) %>: <%= count %>
+<% end -%>
+
+<% end -%>
 == <%= l(:label_team_digest_open) %> (<%= @report.open_count %>) ==
 <% if @report.open_groups.empty? -%>
 <%= l(:text_team_digest_no_open) %>

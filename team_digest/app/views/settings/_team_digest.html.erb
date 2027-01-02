@@ -31,6 +31,35 @@
   <em class="info"><%= l(:text_team_digest_statuses_info) %></em>
 </p>
 
+<% [['awaiting_status_ids', :label_team_digest_awaiting_statuses, :text_team_digest_awaiting_statuses_info],
+    ['rejected_status_ids', :label_team_digest_rejected_statuses, :text_team_digest_rejected_statuses_info]].each do |key, label, info| %>
+  <p>
+    <label for="settings_<%= key %>"><%= l(label) %></label>
+    <%= hidden_field_tag "settings[#{key}][]", '', id: nil %>
+    <%= select_tag "settings[#{key}][]",
+                   options_from_collection_for_select(IssueStatus.sorted, :id, :name, selected.call(key)),
+                   multiple: true, size: 8, id: "settings_#{key}" %>
+    <em class="info"><%= l(info) %></em>
+  </p>
+<% end %>
+
+<p>
+  <label for="settings_show_reopened"><%= l(:label_team_digest_show_reopened) %></label>
+  <%# An unticked box sends nothing, so this says "off". %>
+  <%= hidden_field_tag 'settings[show_reopened]', '0', id: nil %>
+  <%= check_box_tag 'settings[show_reopened]', '1', config.show_reopened?, id: 'settings_show_reopened' %>
+  <em class="info"><%= l(:text_team_digest_show_reopened_info) %></em>
+</p>
+
+<p>
+  <label for="settings_resolver_field_id"><%= l(:label_team_digest_resolver_field) %></label>
+  <%= select_tag 'settings[resolver_field_id]',
+                 options_from_collection_for_select(IssueCustomField.where(field_format: 'user', multiple: false).sorted,
+                                                    :id, :name, config.resolver_field&.id),
+                 include_blank: l(:label_none), id: 'settings_resolver_field_id' %>
+  <em class="info"><%= l(:text_team_digest_resolver_field_info) %></em>
+</p>
+
 <p>
   <label for="settings_time_zone"><%= l(:label_team_digest_time_zone) %></label>
   <%= select_tag 'settings[time_zone]',

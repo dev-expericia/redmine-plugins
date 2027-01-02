@@ -17,6 +17,10 @@ class TeamDigestSettingsPageTest < Redmine::ControllerTest
 
   def select_for(key) = "select[multiple][name='settings[#{key}][]']"
 
+  def user_field(**attributes)
+    IssueCustomField.generate!(**{ field_format: 'user', is_for_all: true, trackers: Tracker.all }.merge(attributes))
+  end
+
   def test_a_new_install_shows_the_defaults
     with_settings plugin_team_digest: {} do
       get :plugin, params: { id: 'team_digest' }
@@ -28,6 +32,14 @@ class TeamDigestSettingsPageTest < Redmine::ControllerTest
       assert_select 'select option[selected]', text: /UTC/
       assert_select "input[name='settings[per_person_cap]'][value='20']"
       %w[project_ids user_ids status_ids].each { |key| assert_select "#{select_for(key)} option[selected]", 0 }
+      %w[awaiting_status_ids rejected_status_ids].each do |key|
+        assert_select "#{select_for(key)} option[value=?]", status('Resolved').id.to_s
+        assert_select "#{select_for(key)} option[selected]", 0
+      end
+      assert_select "input[type=checkbox][name='settings[show_reopened]']:not([checked])"
+      assert_select "select[name='settings[resolver_field_id]'] option[value='']", text: 'none'
+      assert_select "select[name='settings[resolver_field_id]'] option[selected]", 0
+      assert_select "[name='settings[personal_copies]']", 0
       assert_select '.translation_missing', 0
     end
   end
@@ -51,6 +63,66 @@ class TeamDigestSettingsPageTest < Redmine::ControllerTest
       assert_select "#{select_for('user_ids')} option[selected][value=?]", @reader.id.to_s
       assert_select "#{select_for('status_ids')} option[selected][value=?]", status('Resolved').id.to_s
       assert_select "select[name='settings[time_zone]'] option[selected][value='Tokyo']"
+    end
+  end
+
+  def test_the_report_settings_are_shown_again_and_used
+    field = user_field
+    with_settings plugin_team_digest: {} do
+      post :plugin, params: { id: 'team_digest', settings: {
+        awaiting_status_ids: ['', status('Resolved').id.to_s], rejected_status_ids: ['', status('Rejected').id.to_s],
+        show_reopened: '1', resolver_field_id: field.id.to_s
+      } }
+
+      settings = TeamDigest::Settings.new
+      assert_equal [status('Resolved').id], settings.awaiting_status_ids
+      assert_equal [status('Rejected').id], settings.rejected_status_ids
+      assert settings.show_reopened?
+      assert_equal field, settings.resolver_field
+
+      get :plugin, params: { id: 'team_digest' }
+      assert_select "#{select_for('awaiting_status_ids')} option[selected][value=?]", status('Resolved').id.to_s
+      assert_select "#{select_for('rejected_status_ids')} option[selected][value=?]", status('Rejected').id.to_s
+      assert_select "input[type=checkbox][name='settings[show_reopened]'][checked]"
+      assert_select "select[name='settings[resolver_field_id]'] option[selected][value=?]", field.id.to_s
+      assert_select '.translation_missing', 0
+    end
+  end
+
+  def test_the_report_settings_can_be_switched_off_again
+    field = user_field
+    on = { awaiting_status_ids: [status('Resolved').id.to_s], rejected_status_ids: [status('Rejected').id.to_s],
+           show_reopened: '1', resolver_field_id: field.id.to_s }
+    with_digest_settings(**on) do
+      get :plugin, params: { id: 'team_digest' }
+      # What a browser sends when everything is unticked and cleared.
+      %w[awaiting_status_ids rejected_status_ids].each do |key|
+        assert_select "input[type=hidden][name='settings[#{key}][]'][value='']"
+      end
+      assert_select "input[type=hidden][name='settings[show_reopened]'][value='0'] " \
+                    "~ input[type=checkbox][name='settings[show_reopened]'][value='1']"
+
+      post :plugin, params: { id: 'team_digest', settings: {
+        awaiting_status_ids: [''], rejected_status_ids: [''], show_reopened: '0', resolver_field_id: ''
+      } }
+
+      settings = TeamDigest::Settings.new
+      assert_equal [], settings.awaiting_status_ids
+      assert_equal [], settings.rejected_status_ids
+      assert_not settings.show_reopened?
+      assert_nil settings.resolver_field
+    end
+  end
+
+  def test_only_single_value_user_fields_are_offered
+    field = user_field
+    others = [user_field(multiple: true), user_field(field_format: 'string')]
+
+    get :plugin, params: { id: 'team_digest' }
+
+    assert_select "select[name='settings[resolver_field_id]'] option[value=?]", field.id.to_s
+    others.each do |other|
+      assert_select "select[name='settings[resolver_field_id]'] option[value=?]", other.id.to_s, 0
     end
   end
 

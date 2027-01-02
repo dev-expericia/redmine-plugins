@@ -2,7 +2,7 @@
 
 Each plugin is versioned on its own. Release tags are `<plugin>-v<version>`.
 
-## team_digest 0.2.0 - unreleased
+## team_digest 0.2.0 - 2027-01-02
 
 - New optional sections: "Resolved (awaiting check)" with "Waiting to be checked" per assignee, "Rejected" and
   "Reopened". A ticket user field can name who is credited.

@@ -61,6 +61,13 @@
 </p>
 
 <p>
+  <label for="settings_personal_copies"><%= l(:label_team_digest_personal_copies) %></label>
+  <%= hidden_field_tag 'settings[personal_copies]', '0', id: nil %>
+  <%= check_box_tag 'settings[personal_copies]', '1', config.personal_copies?, id: 'settings_personal_copies' %>
+  <em class="info"><%= l(:text_team_digest_personal_copies_info) %></em>
+</p>
+
+<p>
   <label for="settings_time_zone"><%= l(:label_team_digest_time_zone) %></label>
   <%= select_tag 'settings[time_zone]',
                  options_for_select(ActiveSupport::TimeZone.all.map { |zone| [zone.to_s, zone.name] },

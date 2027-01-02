@@ -39,7 +39,7 @@ class TeamDigestSettingsPageTest < Redmine::ControllerTest
       assert_select "input[type=checkbox][name='settings[show_reopened]']:not([checked])"
       assert_select "select[name='settings[resolver_field_id]'] option[value='']", text: 'none'
       assert_select "select[name='settings[resolver_field_id]'] option[selected]", 0
-      assert_select "[name='settings[personal_copies]']", 0
+      assert_select "input[type=checkbox][name='settings[personal_copies]']:not([checked])"
       assert_select '.translation_missing', 0
     end
   end
@@ -111,6 +111,21 @@ class TeamDigestSettingsPageTest < Redmine::ControllerTest
       assert_equal [], settings.rejected_status_ids
       assert_not settings.show_reopened?
       assert_nil settings.resolver_field
+    end
+  end
+
+  def test_personal_copies_can_be_switched_on_and_off
+    with_settings plugin_team_digest: {} do
+      post :plugin, params: { id: 'team_digest', settings: { personal_copies: '1' } }
+      assert TeamDigest::Settings.new.personal_copies?
+
+      get :plugin, params: { id: 'team_digest' }
+      assert_select "input[type=hidden][name='settings[personal_copies]'][value='0'] " \
+                    "~ input[type=checkbox][name='settings[personal_copies]'][value='1'][checked]"
+      assert_select '.translation_missing', 0
+
+      post :plugin, params: { id: 'team_digest', settings: { personal_copies: '0' } }
+      assert_not TeamDigest::Settings.new.personal_copies?
     end
   end
 

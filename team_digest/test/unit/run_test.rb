@@ -431,4 +431,175 @@ class TeamDigestRunTest < ActiveSupport::TestCase
     end
     assert_empty deliveries
   end
+
+  # --- personal copies
+
+  ONLY_OWN = 'Only your own tickets.'
+
+  def run_with_copies(**options)
+    extra = options.delete(:settings) || {}
+    run_digest(settings: { personal_copies: '1' }.merge(extra), **options)
+  end
+
+  def copy_for(user) = deliveries.find { |mail| mail.to == [user.mail] }
+
+  def test_involved_people_get_their_own_tickets_only
+    ticket('Ben has it', assigned_to: @ben)
+    other = person('Other')
+    move(ticket('Somebody else', assigned_to: other, project: Project.find(@project.id)), 'Closed', by: other)
+
+    run = run_with_copies
+
+    assert_equal [@reader.id, @asha.id, @ben.id, other.id].sort, run.sent.sort
+    assert_equal 4, deliveries.size
+    assert_listed copy_for(@asha), 'Done today'
+    assert_listed copy_for(@asha), 'Still open'
+    assert_listed copy_for(@asha), 'Somebody else', listed: false
+    assert_listed copy_for(@asha), 'Ben has it', listed: false
+    assert_listed copy_for(@ben), 'Done today'
+    assert_listed copy_for(@ben), 'Ben has it'
+    assert_listed copy_for(@ben), 'Still open', listed: false
+    assert_listed copy_for(@ben), 'Somebody else', listed: false
+    [@asha, @ben, other].each { |user| assert_listed copy_for(user), ONLY_OWN }
+    assert_listed copy_for(@reader), ONLY_OWN, listed: false
+  end
+
+  def test_the_resolver_field_user_gets_a_copy
+    field = IssueCustomField.generate!(field_format: 'user', is_for_all: true, trackers: Tracker.all)
+    resolver = person('Resolver')
+    @done.reload.custom_field_values = { field.id.to_s => resolver.id.to_s }
+    @done.save!
+
+    run_with_copies(settings: { resolver_field_id: field.id.to_s })
+
+    assert_listed copy_for(resolver), 'Done today'
+    assert_nil copy_for(@ben), 'the credit went to the resolver'
+  end
+
+  def test_no_personal_copies_by_default
+    run = run_digest
+
+    assert_equal [@reader.id], run.sent
+    assert_equal [[@reader.mail]], deliveries.map(&:to)
+    assert_listed deliveries.sole, ONLY_OWN, listed: false
+    assert_nil last_run(@ben)
+  end
+
+  def test_a_chosen_recipient_gets_one_mail
+    run_with_copies(settings: { user_ids: [@ben.id.to_s] })
+
+    assert_equal [[@ben.mail], [@asha.mail]], deliveries.map(&:to)
+    assert_listed copy_for(@ben), ONLY_OWN, listed: false
+    assert_listed copy_for(@ben), 'Still open'
+  end
+
+  def test_no_events_and_locked_users_get_no_copy
+    @asha.update!(mail_notification: 'none')
+    @ben.update!(status: User::STATUS_LOCKED)
+
+    run = run_with_copies
+
+    assert_equal [@reader.id], run.sent
+    assert_empty run.failed
+    assert_equal [[@reader.mail]], deliveries.map(&:to)
+  end
+
+  def test_a_person_with_nothing_listed_gets_no_mail_and_it_counts_as_a_run
+    other = person('Other')
+    move(ticket('Only started', assigned_to: other, project: Project.find(@project.id)), 'Assigned', by: @reader)
+
+    run = run_with_copies
+
+    assert_nil copy_for(other)
+    assert_not_includes run.failed, other.id
+    assert_equal local(NOW), last_run(other)
+  end
+
+  def test_first_personal_copy_covers_since_the_last_team_run
+    run_at('2027-03-10 18:00')
+    move(ticket('Late work'), 'Closed', by: @ben, on: '2027-03-10 20:00')
+    deliveries.clear
+
+    at('2027-03-11 18:00') { run_with_copies }
+
+    assert_listed copy_for(@ben), 'Late work'
+    assert_listed copy_for(@ben), 'Done today', listed: false
+    assert_equal local('2027-03-11 18:00'), last_run(@ben)
+
+    deliveries.clear
+    move(ticket('Next day'), 'Closed', by: @ben, on: '2027-03-11 20:00')
+    at('2027-03-12 18:00') { run_with_copies }
+
+    assert_listed copy_for(@ben), 'Next day'
+    assert_listed copy_for(@ben), 'Late work', listed: false
+  end
+
+  def test_a_failed_first_copy_does_not_lose_the_period
+    run_at('2027-03-10 18:00')
+    move(ticket('Late work'), 'Closed', by: @ben, on: '2027-03-10 20:00')
+    refusing(@ben.mail) { at('2027-03-11 18:00') { run_with_copies } }
+    deliveries.clear
+
+    at('2027-03-12 18:00') { run_with_copies }
+
+    assert_listed copy_for(@ben), 'Late work'
+  end
+
+  def test_since_reaches_people_whose_work_is_older_than_fourteen_days
+    older = person('Older')
+    move(ticket('Long ago'), 'Closed', by: older, on: '2027-02-01 12:00')
+
+    run_with_copies
+    assert_nil copy_for(older)
+    run_with_copies(since: '2027-02-01')
+
+    assert_listed copy_for(older), 'Long ago'
+  end
+
+  def test_dry_run_moves_no_period
+    out = StringIO.new
+
+    run = run_with_copies(dry_run: true, out: out)
+
+    assert_empty deliveries
+    assert_equal [@reader.id, @asha.id, @ben.id].sort, run.sent.sort
+    [@asha, @ben].each { |user| assert_includes out.string, "would send to #{user.mail}" }
+    assert_includes out.string, ONLY_OWN
+    [@reader, @asha, @ben].each { |user| assert_nil last_run(user) }
+  end
+
+  def test_test_to_sends_one_mail
+    run = run_with_copies(test_to: @asha.mail)
+
+    assert_equal [@asha.id], run.sent
+    assert_equal [@asha.mail], deliveries.sole.to
+    assert_nil last_run(@asha)
+    assert_nil last_run(@ben)
+  end
+
+  def test_one_failed_copy_does_not_stop_the_rest
+    run = nil
+    log = nil
+
+    refusing(@asha.mail) { log = capture_log { run = run_with_copies } }
+
+    assert_equal [@asha.id], run.failed
+    assert_equal [@reader.id, @ben.id].sort, run.sent.sort
+    assert_equal [@reader.mail, @ben.mail].sort, deliveries.flat_map(&:to).sort
+    [@asha.mail, 'Still open', 'Done today'].each { |text| assert_not_includes log, text }
+  end
+
+  def test_copy_follows_the_persons_permissions
+    secret = ticket('Secret plan', assigned_to: @asha, is_private: true)
+    move(secret, 'Closed', by: @ben)
+    limit_visibility(@ben)
+
+    run_with_copies
+
+    assert_listed copy_for(@ben), 'Done today'
+    assert_listed copy_for(@ben), 'Secret plan', listed: false
+    bodies(copy_for(@ben)).each { |body| assert_not_includes body, "/issues/#{secret.id}" }
+    assert_includes copy_for(@ben).subject, '1 completed'
+    assert_listed copy_for(@asha), 'Secret plan'
+  end
 end

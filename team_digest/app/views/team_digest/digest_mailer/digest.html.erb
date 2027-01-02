@@ -1,6 +1,9 @@
 <p><%= l(:text_team_digest_period, since: "#{format_date(@report.window.since.to_date)} #{@report.window.since.strftime('%H:%M')}",
                                   until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
                                   zone: @report.window.zone.name) %></p>
+<% if @personal %>
+<p><%= l(:text_team_digest_personal) %></p>
+<% end %>
 
 <% [[:label_team_digest_completed, @report.completed, @report.completed_count],
     [:label_team_digest_awaiting, @report.awaiting, @report.awaiting_count],

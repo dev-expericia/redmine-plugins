@@ -2,6 +2,16 @@
 
 Each plugin is versioned on its own. Release tags are `<plugin>-v<version>`.
 
+## team_digest 0.2.0 - unreleased
+
+- New optional sections: "Resolved (awaiting check)" with "Waiting to be checked" per assignee, "Rejected" and
+  "Reopened". A ticket user field can name who is credited.
+- Personal copies: the other people who moved, are assigned or are credited with a ticket get a mail with only their
+  own tickets.
+- New settings: "Awaiting-check statuses", "Rejected statuses", "Show reopened tickets", "Resolver field" and
+  "Personal copies". All are empty or off by default, and the mail is then as in 0.1.0.
+- Tested on Redmine 6.1.7.
+
 ## project_overview 0.2.0 - 2027-01-01
 
 - A "Sprints and releases" box on the overview of chosen projects: per version that is not closed, its tickets by

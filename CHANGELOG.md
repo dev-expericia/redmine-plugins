@@ -6,10 +6,12 @@ Each plugin is versioned on its own. Release tags are `<plugin>-v<version>`.
 
 - New optional sections: "Resolved (awaiting check)" with "Waiting to be checked" per assignee, "Rejected" and
   "Reopened". A ticket user field can name who is credited.
-- Personal copies: the other people who moved, are assigned or are credited with a ticket get a mail with only their
-  own tickets.
+- Personal copies: others who are credited with, or assigned, a listed ticket get a mail with only their own
+  tickets.
 - New settings: "Awaiting-check statuses", "Rejected statuses", "Show reopened tickets", "Resolver field" and
   "Personal copies". All are empty or off by default, and the mail is then as in 0.1.0.
+- With awaiting-check or rejected statuses chosen, or reopened tickets shown, the mail says "Period: ..." instead of
+  "Completed from ...".
 - Tested on Redmine 6.1.7.
 
 ## project_overview 0.2.0 - 2027-01-01

@@ -515,6 +515,28 @@ class TeamDigestRunTest < ActiveSupport::TestCase
     assert_equal local(NOW), last_run(other)
   end
 
+  def test_someone_without_an_address_gets_no_copy_and_no_failure
+    EmailAddress.where(user_id: @asha.id).delete_all
+    EmailAddress.where(user_id: @ben.id).update_all(address: '')
+
+    run = run_with_copies
+
+    assert_empty run.failed
+    assert_equal [@reader.id], run.sent
+    assert_nil last_run(@asha)
+    assert_nil last_run(@ben)
+  end
+
+  def test_a_chosen_recipient_without_an_address_stays_a_failure_with_copies_on
+    EmailAddress.where(user_id: @reader.id).delete_all
+
+    run = run_with_copies
+
+    assert_equal [@reader.id], run.failed
+    assert_equal [@asha.id, @ben.id].sort, run.sent.sort
+    assert_not_nil last_run(@reader)
+  end
+
   def test_first_personal_copy_covers_since_the_last_team_run
     run_at('2027-03-10 18:00')
     move(ticket('Late work'), 'Closed', by: @ben, on: '2027-03-10 20:00')

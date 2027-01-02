@@ -144,6 +144,76 @@ class TeamDigestMailTest < ActiveSupport::TestCase
                  text_section(text, 'Waiting to be checked').lines.map(&:strip).compact_blank.drop(1)
   end
 
+  def test_the_period_line_does_not_speak_of_completed_when_there_are_other_sections
+    ticket('Still open')
+    span = '03/10/2027 00:00 to 03/10/2027 18:00 (Tokyo).'
+    [{ awaiting_status_ids: [status('Resolved').id.to_s] }, { rejected_status_ids: [status('Rejected').id.to_s] },
+     { show_reopened: '1' }].each do |setting|
+      reset_period
+
+      bodies(with_settings(time_format: '%H:%M') { send_digest(**setting) }).each do |body|
+        assert_includes body, "Period: #{span}", setting
+        assert_not_includes body, 'Completed from', setting
+      end
+    end
+    reset_period
+    bodies(send_digest).each { |body| assert_includes body, "Completed from #{span}" }
+  end
+
+  def test_a_small_waiting_bar_is_at_least_one_percent_wide
+    TeamDigest::Report.any_instance.stubs(:waiting).returns([['Ben Example', 300], ['Asha Example', 1]])
+    ticket('Still open')
+
+    _, html = bodies(send_digest(**split))
+
+    rows = Nokogiri::HTML(html).css('table.team-digest-waiting > tr')
+    assert_equal %w[100% 1%], rows.map { |row| row.at_css('td[bgcolor]')['style'][/width: *(\d+%)/, 1] }
+  end
+
+  # Pins every line, so that a template edit cannot move the blank lines unnoticed.
+  def test_the_whole_text_body_with_default_settings
+    old = ticket('Older', assigned_to: @asha, opened: '2027-02-08 12:00')
+    newer = ticket('Newer', assigned_to: @asha, opened: '2027-03-09 12:00')
+    ticket('Over the cap', assigned_to: @asha, opened: '2027-03-09 13:00')
+    nobody = ticket('Nobody has it', opened: '2027-03-10 09:00')
+    one = ticket('One')
+    move(one, 'Closed', by: @asha)
+    two = ticket('Two', project: @child)
+    move(two, 'Closed', by: @ben)
+
+    mail = with_settings(date_format: '%Y-%m-%d', emails_header: '', emails_footer: '', host_name: 'example.test',
+                         protocol: 'http') { send_digest(per_person_cap: '2') }
+
+    link = ->(issue) { "  http://example.test/issues/#{issue.id}" }
+    expected = [
+      'Completed from 2027-03-10 00:00 to 2027-03-10 18:00 (Tokyo).',
+      '',
+      '== Completed (2) ==',
+      '',
+      'Asha Example (1)',
+      "  ##{one.id} One | Alpha",
+      link.(one),
+      '',
+      'Ben Example (1)',
+      "  ##{two.id} Two | Alpha child",
+      link.(two),
+      '',
+      '== Open tickets (4) ==',
+      '',
+      'Asha Example (3)',
+      "  ##{old.id} Older | Alpha | 30 days",
+      link.(old),
+      "  ##{newer.id} Newer | Alpha | 1 day",
+      link.(newer),
+      '  and 1 more',
+      '',
+      'Unassigned (1)',
+      "  ##{nobody.id} Nobody has it | Alpha | 0 days",
+      link.(nobody)
+    ]
+    assert_equal expected.join("\n"), mail.text_part.decoded.gsub("\r\n", "\n").strip
+  end
+
   def test_ticket_subjects_and_names_are_escaped_in_html
     one_of_each
     Issue.where(id: [@waiting.id, @turned_down.id, @back.id]).update_all(subject: '<script>x</script>')

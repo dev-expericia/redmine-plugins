@@ -1,6 +1,7 @@
-<p><%= l(:text_team_digest_period, since: "#{format_date(@report.window.since.to_date)} #{@report.window.since.strftime('%H:%M')}",
-                                  until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
-                                  zone: @report.window.zone.name) %></p>
+<% period = @report.other_sections? ? :text_team_digest_period_all : :text_team_digest_period -%>
+<p><%= l(period, since: "#{format_date(@report.window.since.to_date)} #{@report.window.since.strftime('%H:%M')}",
+                 until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
+                 zone: @report.window.zone.name) %></p>
 <% if @personal %>
 <p><%= l(:text_team_digest_personal) %></p>
 <% end %>
@@ -31,7 +32,8 @@
 <%# Bars are table cells, which mail clients draw without images or SVG. %>
 <table class="team-digest-waiting" cellpadding="2" cellspacing="0">
   <% @report.waiting.each do |name, count| %>
-    <% width = (count * 100.0 / largest).round %>
+    <%# A bar of zero width would look like no tickets. %>
+    <% width = [(count * 100.0 / largest).round, 1].max %>
     <tr>
       <td><%= name || l(:label_team_digest_unassigned) %></td>
       <td align="right"><%= count %></td>

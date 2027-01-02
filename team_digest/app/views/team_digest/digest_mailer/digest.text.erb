@@ -1,6 +1,7 @@
-<%= l(:text_team_digest_period, since: "#{format_date(@report.window.since.to_date)} #{@report.window.since.strftime('%H:%M')}",
-                                until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
-                                zone: @report.window.zone.name) %>
+<% period = @report.other_sections? ? :text_team_digest_period_all : :text_team_digest_period -%>
+<%= l(period, since: "#{format_date(@report.window.since.to_date)} #{@report.window.since.strftime('%H:%M')}",
+              until: "#{format_date(@report.window.date)} #{@report.window.until.strftime('%H:%M')}",
+              zone: @report.window.zone.name) %>
 <% if @personal -%>
 <%= l(:text_team_digest_personal) %>
 <% end -%>

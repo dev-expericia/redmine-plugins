@@ -45,6 +45,34 @@ class TeamDigestReportTest < ActiveSupport::TestCase
     report(**options).open_groups.to_h { |group| [group.name, group.items.map(&:subject)] }
   end
 
+  # A ticket awaiting a check, a rejected one and a reopened one, all assigned to Asha.
+  def one_in_each_new_section(project, name, **attributes)
+    attributes = { project: project, assigned_to: @asha }.merge(attributes)
+    move(ticket(name, **attributes), 'Resolved', by: @ben)
+    move(ticket(name, **attributes), 'Rejected', by: @ben)
+    back = ticket(name, **attributes)
+    move(back, 'Closed', by: @ben, on: '2027-03-09 10:00')
+    move(back, 'Feedback', by: @ben)
+  end
+
+  # +names+ are the subjects expected in each of the three sections; one ticket per name waits to be checked.
+  def assert_new_sections(names, built)
+    %i[awaiting rejected reopened].each do |section|
+      assert_equal names, built.public_send(section).flat_map(&:items).map(&:subject).sort, section
+    end
+    assert_equal [names.size] * 3, [built.awaiting_count, built.rejected_count, built.reopened_count]
+    assert_equal names.empty? ? [] : [['Asha Example', names.size]], built.waiting
+  end
+
+  # The SQL of building one report, with nothing remembered from an earlier one.
+  def queries_for(**settings)
+    viewer = User.find(@reader.id)
+    queries = []
+    count = ->(*, payload) { queries << payload[:sql] unless payload[:name] == 'SCHEMA' || payload[:cached] }
+    ActiveSupport::Notifications.subscribed(count, 'sql.active_record') { report(viewer: viewer, **settings) }
+    queries
+  end
+
   # --- completed today
 
   def test_completed_tickets_are_grouped_by_who_moved_them
@@ -431,6 +459,54 @@ class TeamDigestReportTest < ActiveSupport::TestCase
     assert_equal [2, 2, 2, 2],
                  [seen.completed_count, seen.awaiting_count, seen.rejected_count, seen.reopened_count]
     assert_equal [['Asha Example', 2]], seen.waiting
+  end
+
+  def test_sections_and_counts_leave_out_a_project_the_viewer_is_not_a_member_of
+    hidden = new_project('Hidden')
+    hidden.update!(is_public: false)
+    [@asha, @ben].each { |user| User.add_to_project(user, hidden, @full_role) }
+    one_in_each_new_section(hidden, 'Hidden')
+    settings = split(project_ids: [@project.id.to_s, hidden.id.to_s])
+
+    assert_new_sections [], report(**settings)
+    assert_new_sections ['Hidden'], report(viewer: @asha, **settings)
+  end
+
+  def test_sections_and_counts_leave_out_trackers_the_role_may_not_view
+    one_in_each_new_section(@project, 'Wrong tracker', tracker: @project.trackers.first)
+    one_in_each_new_section(@project, 'Allowed', tracker: @project.trackers.second)
+    @limited_role.set_permission_trackers(:view_issues, [@project.trackers.second.id])
+    @limited_role.save!
+    limit_visibility(@reader)
+
+    assert_new_sections ['Allowed'], report(**split)
+    assert_new_sections ['Allowed', 'Wrong tracker'], report(viewer: @asha, **split)
+  end
+
+  # --- queries
+
+  def test_queries_do_not_grow_with_the_number_of_listed_tickets
+    field = user_field
+    settings = split(resolver_field_id: field.id.to_s)
+    one_in_each_new_section(@project, 'First', **resolved_by(field, @asha))
+    move(ticket('First done', **resolved_by(field, @asha)), 'Closed', by: @ben)
+    queries_for(**settings) # fills the caches that outlive one report
+    few = queries_for(**settings)
+
+    %w[Second Third Fourth].each do |name|
+      one_in_each_new_section(@project, name, **resolved_by(field, @asha))
+      move(ticket("#{name} done", **resolved_by(field, @asha)), 'Closed', by: @ben)
+    end
+
+    many = queries_for(**settings)
+    assert_equal few.size, many.size
+  end
+
+  def test_by_default_no_custom_values_are_loaded
+    field = user_field
+    move(ticket('Done', **resolved_by(field, @asha)), 'Closed', by: @ben)
+
+    assert_empty queries_for.grep(/FROM "custom_values"/)
   end
 
   # --- personal copies

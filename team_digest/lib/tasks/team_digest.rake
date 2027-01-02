@@ -2,7 +2,7 @@
 
 namespace :team_digest do
   desc 'Send the team digest. DRY_RUN=1 prints instead of sending; TEST_TO=address sends only to that user; ' \
-       'SINCE="YYYY-MM-DD HH:MM" starts the completed list earlier than the last run.'
+       'SINCE="YYYY-MM-DD HH:MM" starts the period earlier than the last run.'
   task send: :environment do
     dry_run = ENV['DRY_RUN'].present?
     run = TeamDigest::Run.new(now: Time.current, since: ENV['SINCE'].presence, test_to: ENV['TEST_TO'].presence,

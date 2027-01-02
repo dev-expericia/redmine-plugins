@@ -30,6 +30,11 @@ There are no database migrations and no extra gems.
 
 Nothing is sent until you have configured it and run the task.
 
+## Upgrade
+
+Replace the `plugins/team_digest` folder and restart Redmine. There is no migration, and the settings and each
+recipient's period are kept.
+
 ## Configure
 
 Administration -> Plugins -> Team digest -> Configure.
@@ -67,14 +72,14 @@ The ticket sections are grouped by who is credited: the user in the resolver fie
 (for "Reopened", the move back). A locked user in the resolver field is still credited. A recipient who may not see
 the field on a project sees the mover instead. The field is read as it is at the time of the run.
 
-"Completed" is shown even when it is empty; the other new sections only when they have something. With awaiting-check
+"Completed" is shown even when it is empty; the other sections only when they have something. With awaiting-check
 statuses chosen, the subject also gives the number of tickets in "Resolved (awaiting check)".
 
 ## Personal copies
 
-When this is on, a run mails the chosen recipients first, and then one copy each to the other people who moved, are
-assigned to, or are named in the resolver field of a ticket of the chosen projects whose status changed in the last
-14 days (or since `SINCE`, if that is earlier).
+When this is on, a run mails the chosen recipients first, and then one copy each to the other people who are credited
+with, or assigned, a listed ticket. It considers those who moved, are assigned to, or are named in the resolver field
+of a ticket of the chosen projects whose status changed in the last 14 days (or since `SINCE`, if that is earlier).
 
 - A copy is headed "Only your own tickets." Its ticket sections list the tickets that person is credited with or is
   currently assigned to, its open list the tickets assigned to them. It has no "Waiting to be checked".
@@ -82,10 +87,11 @@ assigned to, or are named in the resolver field of a ticket of the chosen projec
 - It is sent only if a ticket section lists something. Open tickets alone do not cause a copy.
 - A chosen recipient gets only the full digest. Locked users and users whose notification setting is "No events" get
   no copy.
+- Someone without an email address is skipped. For a chosen recipient, a missing address is a failure.
 - Groups are not expanded to their members, so a ticket assigned to a group reaches none of them through the
   assignment.
 - Each person has their own period. The first one starts where this run's digest to the chosen recipients does (the
-  earliest of them), so work done since the team's previous digest is in it.
+  earliest of them). If at least one of them had a digest before, work done since the team's previous digest is in it.
 - Each person considered for a copy gets a `team_digest_last_run` entry in their Redmine preferences, also when there
   was nothing to send them.
 
@@ -141,7 +147,8 @@ start of today, and it is not held to 14 days. For example, to list again what w
 
     bin/rails team_digest:send RAILS_ENV=production SINCE=2027-03-05
 
-A real run with `SINCE` counts as a run: the next digest starts where it ended.
+A real run with `SINCE` counts as a run: the next digest starts where it ended. With personal copies on, it also
+sends copies again to everyone involved in that longer period.
 
 `DRY_RUN` set to anything, also `0`, means a dry run.
 
@@ -152,8 +159,8 @@ A real run with `SINCE` counts as a run: the next digest starts where it ended.
 3. Restart Redmine.
 
 Two things are left behind, and Redmine ignores both: one row in the `settings` table (`plugin_team_digest`), if the
-configuration page was ever saved, and a `team_digest_last_run` entry in the preferences of each user a run mailed or
-tried to mail, or considered for a personal copy.
+configuration page was ever saved, and a `team_digest_last_run` entry in the preferences of each chosen recipient and
+each user considered for a personal copy.
 
 ## Limits
 

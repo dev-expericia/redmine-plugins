@@ -52,6 +52,9 @@ module TeamDigest
       team_start = @starts.min
       people = User.active.where(type: 'User', id: involved_ids(settings) - recipients.map(&:id))
       people.where.not(mail_notification: 'none').order(:id).each do |user|
+        # Nobody chose them, so a missing address is not a failure of the run.
+        next if user.mail.blank?
+
         send_to(user, settings, personal: true, first_start: team_start)
       end
     end

@@ -32,6 +32,11 @@ module TeamDigest
 
     def awaiting_chosen? = @settings.awaiting_status_ids.any?
 
+    # Whether the period also covers sections other than "Completed".
+    def other_sections?
+      awaiting_chosen? || @settings.rejected_status_ids.any? || @settings.show_reopened?
+    end
+
     # [assignee name, number of tickets now awaiting a check], most first and unassigned (nil) last.
     def waiting
       @waiting ||= @personal ? [] : waiting_by_assignee
@@ -62,7 +67,14 @@ module TeamDigest
              .where(journal_details: { property: 'attr', prop_key: 'status_id', value: ids.map(&:to_s) })
              .where(journals: { created_on: window.since...window.until })
              .reorder('journals.created_on', 'journals.id')
-             .preload(:user, issue: [:project, { custom_values: :custom_field }])
+             .preload(:user, issue: issue_preloads)
+    end
+
+    # Reading the resolver field needs the ticket's tracker and values; without these, each ticket would query them.
+    def issue_preloads
+      return :project unless @settings.resolver_field
+
+      [:project, { tracker: :custom_fields, custom_values: :custom_field }]
     end
 
     # A move between two statuses of the same list is not a new arrival.

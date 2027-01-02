@@ -9,13 +9,32 @@ class TeamDigestReportTest < ActiveSupport::TestCase
   setup { setup_digest_data }
   teardown { User.current = nil }
 
-  def report(viewer: @reader, since: nil, **settings)
+  def report(viewer: @reader, since: nil, personal: false, **settings)
     with_digest_settings(**settings) do
       config = TeamDigest::Settings.new
       window = TeamDigest::ReportWindow.for(now: Time.current, zone: config.time_zone, since: since)
-      TeamDigest::Report.new(window: window, viewer: viewer, settings: config)
+      built = TeamDigest::Report.new(window: window, viewer: viewer, settings: config, personal: personal)
+      # Read everything while the settings are in place.
+      built.tap { [_1.completed, _1.awaiting, _1.rejected, _1.reopened, _1.waiting, _1.open_groups] }
     end
   end
+
+  # { credited name => ticket subjects }
+  def section(name, **options)
+    report(**options).public_send(name).to_h { |group| [group.name, group.items.map(&:subject)] }
+  end
+
+  # Awaiting check is "Resolved", rejected is "Rejected", and reopened tickets are shown.
+  def split(**overrides)
+    { awaiting_status_ids: [status('Resolved').id.to_s], rejected_status_ids: [status('Rejected').id.to_s],
+      show_reopened: '1' }.merge(overrides)
+  end
+
+  def user_field(**attributes)
+    IssueCustomField.generate!(**{ field_format: 'user', is_for_all: true, trackers: Tracker.all }.merge(attributes))
+  end
+
+  def resolved_by(field, user) = { custom_field_values: { field.id.to_s => user.id.to_s } }
 
   # { who moved them => ticket subjects }
   def completed(**options)
@@ -231,5 +250,214 @@ class TeamDigestReportTest < ActiveSupport::TestCase
 
     assert_equal({}, completed)
     assert_equal({ 'Ben Example' => ['Quietly closed'] }, completed(viewer: @asha))
+  end
+
+  # --- awaiting check, rejected, reopened
+
+  def test_awaiting_and_rejected_have_their_own_sections
+    move(ticket('Checked'), 'Closed', by: @asha)
+    move(ticket('To check'), 'Resolved', by: @ben)
+    move(ticket('Turned down'), 'Rejected', by: @asha)
+
+    built = report(**split)
+
+    assert_equal({ 'Asha Example' => ['Checked'] }, section(:completed, **split))
+    assert_equal({ 'Ben Example' => ['To check'] }, section(:awaiting, **split))
+    assert_equal({ 'Asha Example' => ['Turned down'] }, section(:rejected, **split))
+    assert_equal [1, 1, 1, 0], [built.completed_count, built.awaiting_count, built.rejected_count, built.reopened_count]
+    assert_not built.nothing_listed?
+  end
+
+  def test_awaiting_and_rejected_list_only_tickets_moved_in_the_window_that_are_still_there
+    move(ticket('Resolved earlier'), 'Resolved', by: @ben, on: '2027-03-09 10:00')
+    back = ticket('Sent back')
+    move(back, 'Resolved', by: @ben, on: '2027-03-10 09:00')
+    move(back, 'Feedback', by: @asha, on: '2027-03-10 10:00')
+    checked = ticket('Checked the same day')
+    move(checked, 'Resolved', by: @ben, on: '2027-03-10 09:00')
+    move(checked, 'Closed', by: @asha, on: '2027-03-10 10:00')
+
+    assert_equal({}, section(:awaiting, **split))
+    assert_equal({ 'Asha Example' => ['Checked the same day'] }, section(:completed, **split))
+  end
+
+  def test_a_status_chosen_twice_counts_once
+    resolved = status('Resolved').id.to_s
+    closed = status('Closed').id.to_s
+    move(ticket('Resolved'), 'Resolved', by: @ben)
+    move(ticket('Closed'), 'Closed', by: @asha)
+    everywhere = { status_ids: [resolved, closed], awaiting_status_ids: [resolved, closed],
+                   rejected_status_ids: [closed] }
+
+    assert_equal({}, section(:completed, **everywhere))
+    assert_equal({ 'Ben Example' => ['Resolved'] }, section(:awaiting, **everywhere))
+    assert_equal({ 'Asha Example' => ['Closed'] }, section(:rejected, **everywhere))
+  end
+
+  def test_reopened_only_when_on_and_still_out
+    closed = ticket('Closed then back')
+    move(closed, 'Closed', by: @asha, on: '2027-03-09 10:00')
+    move(closed, 'Feedback', by: @ben, on: '2027-03-10 09:00')
+    move(closed, 'Assigned', by: @asha, on: '2027-03-10 10:00')
+    checked = ticket('Failed the check')
+    move(checked, 'Resolved', by: @asha, on: '2027-03-09 10:00')
+    move(checked, 'Feedback', by: @asha)
+    again = ticket('Closed again')
+    move(again, 'Closed', by: @asha, on: '2027-03-09 10:00')
+    move(again, 'Feedback', by: @ben, on: '2027-03-10 09:00')
+    move(again, 'Closed', by: @ben, on: '2027-03-10 10:00')
+    old = ticket('Reopened yesterday')
+    move(old, 'Closed', by: @asha, on: '2027-03-08 10:00')
+    move(old, 'Feedback', by: @ben, on: '2027-03-09 10:00')
+    turned_down = ticket('Taken up after all')
+    move(turned_down, 'Rejected', by: @asha, on: '2027-03-09 10:00')
+    move(turned_down, 'Feedback', by: @ben)
+
+    assert_equal({ 'Asha Example' => ['Failed the check'], 'Ben Example' => ['Closed then back'] },
+                 section(:reopened, **split))
+    assert_equal 2, report(**split).reopened_count
+    assert_equal({}, section(:reopened, **split(show_reopened: '0')))
+    assert_equal({}, section(:reopened))
+  end
+
+  def test_closed_to_awaiting_is_not_reopened
+    issue = ticket('Checked twice')
+    move(issue, 'Closed', by: @asha, on: '2027-03-09 10:00')
+    move(issue, 'Resolved', by: @ben)
+
+    assert_equal({}, section(:reopened, **split))
+    assert_equal({ 'Ben Example' => ['Checked twice'] }, section(:awaiting, **split))
+  end
+
+  # --- who is credited
+
+  def test_resolver_field_credits_its_user
+    field = user_field
+    settings = split(resolver_field_id: field.id.to_s)
+    move(ticket('Closed', **resolved_by(field, @asha)), 'Closed', by: @ben)
+    move(ticket('Resolved', **resolved_by(field, @asha)), 'Resolved', by: @ben)
+    move(ticket('Rejected', **resolved_by(field, @asha)), 'Rejected', by: @ben)
+    back = ticket('Reopened', **resolved_by(field, @asha))
+    move(back, 'Closed', by: @ben, on: '2027-03-09 10:00')
+    move(back, 'Feedback', by: @ben)
+
+    %i[completed awaiting rejected reopened].each do |name|
+      assert_equal ['Asha Example'], section(name, **settings).keys, name
+    end
+  end
+
+  def test_resolver_field_empty_hidden_or_wrong_format_falls_back_to_the_mover
+    field = user_field
+    move(ticket('Empty'), 'Closed', by: @ben)
+    assert_equal({ 'Ben Example' => ['Empty'] }, section(:completed, resolver_field_id: field.id.to_s))
+
+    gone = ticket('Gone', **resolved_by(field, @asha))
+    move(gone, 'Closed', by: @ben)
+    CustomValue.where(customized_type: 'Issue', customized_id: gone.id).update_all(value: '999999')
+    assert_equal ['Ben Example'], section(:completed, resolver_field_id: field.id.to_s).keys
+
+    move(ticket('Set', **resolved_by(field, @asha)), 'Closed', by: @ben)
+    assert_equal %w[Asha\ Example Ben\ Example], section(:completed, resolver_field_id: field.id.to_s).keys
+    field.update!(visible: false, role_ids: [@full_role.id])
+    assert_equal %w[Asha\ Example Ben\ Example], section(:completed, resolver_field_id: field.id.to_s).keys
+    limit_visibility(@reader)
+    assert_equal ['Ben Example'], section(:completed, resolver_field_id: field.id.to_s).keys
+
+    several = user_field(multiple: true)
+    text = user_field(field_format: 'string')
+    [several.id, text.id, 999_999].each do |id|
+      with_digest_settings(resolver_field_id: id.to_s) { assert_nil TeamDigest::Settings.new.resolver_field, id }
+    end
+  end
+
+  def test_a_locked_resolver_is_still_named
+    field = user_field
+    move(ticket('Done', **resolved_by(field, @asha)), 'Closed', by: @ben)
+    @asha.lock!
+
+    assert_equal({ 'Asha Example' => ['Done'] }, section(:completed, resolver_field_id: field.id.to_s))
+  end
+
+  # --- waiting to be checked
+
+  def test_waiting_counts_by_assignee_most_first_unassigned_last
+    resolved = status('Resolved')
+    3.times { ticket('Nobody', status: resolved) }
+    ticket('Ben', assigned_to: @ben, status: resolved, opened: '2027-01-01 12:00')
+    2.times { ticket('Reader', assigned_to: @reader, status: resolved) }
+    ticket('Asha', assigned_to: @asha, status: resolved, project: @child)
+    ticket('Not waiting', assigned_to: @asha)
+    ticket('Outside', assigned_to: @asha, status: resolved, project: @outside)
+
+    assert_equal [['Reader Example', 2], ['Asha Example', 1], ['Ben Example', 1], [nil, 3]],
+                 report(**split).waiting
+    assert_not report(**split).empty?
+    assert_equal [], report.waiting
+    @child.close
+    assert_equal [['Reader Example', 2], ['Ben Example', 1], [nil, 3]], report(**split).waiting
+  end
+
+  def test_an_empty_report_stays_empty_with_everything_on
+    built = report(**split)
+
+    assert built.empty?
+    assert built.nothing_listed?
+  end
+
+  # --- who may see what, in every section
+
+  def test_sections_and_counts_respect_private_tickets_and_comments
+    %w[Closed Resolved Rejected].each do |to|
+      move(ticket("Secret #{to}", assigned_to: @asha, is_private: true), to, by: @ben)
+      journal = move(ticket("Quiet #{to}", assigned_to: @asha), to, by: @ben)
+      journal.update_columns(private_notes: true, notes: 'Between us')
+    end
+    back = ticket('Secret back', is_private: true)
+    move(back, 'Closed', by: @asha, on: '2027-03-09 10:00')
+    move(back, 'Feedback', by: @ben)
+    quiet = ticket('Quiet back')
+    move(quiet, 'Closed', by: @asha, on: '2027-03-09 10:00')
+    move(quiet, 'Feedback', by: @ben).update_columns(private_notes: true, notes: 'Between us')
+    limit_visibility(@reader)
+
+    hidden = report(**split)
+    assert_equal [0, 0, 0, 0],
+                 [hidden.completed_count, hidden.awaiting_count, hidden.rejected_count, hidden.reopened_count]
+    assert hidden.nothing_listed?
+    # The private comment hides the move, not the ticket's present state.
+    assert_equal [['Asha Example', 1]], hidden.waiting
+
+    seen = report(viewer: @asha, **split)
+    assert_equal [2, 2, 2, 2],
+                 [seen.completed_count, seen.awaiting_count, seen.rejected_count, seen.reopened_count]
+    assert_equal [['Asha Example', 2]], seen.waiting
+  end
+
+  # --- personal copies
+
+  def test_personal_keeps_only_own_tickets
+    field = user_field
+    settings = split(resolver_field_id: field.id.to_s)
+    move(ticket('I moved it'), 'Closed', by: @asha)
+    move(ticket('Assigned to me', assigned_to: @asha), 'Resolved', by: @ben)
+    move(ticket('Credited to me', **resolved_by(field, @asha)), 'Rejected', by: @ben)
+    move(ticket('Credited elsewhere', **resolved_by(field, @ben)), 'Closed', by: @asha)
+    back = ticket('Back to me', assigned_to: @asha)
+    move(back, 'Closed', by: @ben, on: '2027-03-09 10:00')
+    move(back, 'Feedback', by: @ben)
+    move(ticket('Not mine', assigned_to: @ben), 'Closed', by: @ben)
+    ticket('Open for Ben', assigned_to: @ben)
+    ticket('Open for nobody')
+    ticket('Open for me', assigned_to: @asha)
+
+    mine = report(viewer: @asha, personal: true, **settings)
+
+    assert_equal ['I moved it'], mine.completed.flat_map(&:items).map(&:subject)
+    assert_equal ['Assigned to me'], mine.awaiting.flat_map(&:items).map(&:subject)
+    assert_equal ['Credited to me'], mine.rejected.flat_map(&:items).map(&:subject)
+    assert_equal ['Back to me'], mine.reopened.flat_map(&:items).map(&:subject)
+    assert_equal ['Assigned to me', 'Back to me', 'Open for me'],
+                 mine.open_groups.flat_map(&:items).map(&:subject).sort
+    assert_equal [], mine.waiting
   end
 end
